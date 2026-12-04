@@ -11,6 +11,34 @@ export const BRASS='#a87c2a',BRASS_LIGHT='#c9973f',RED_INK='#a33327',CREAM='#fdf
 export function fontFor(px,bold,serif){return(bold?'700 ':'')+px+'px '+(serif?"Georgia, 'Times New Roman', serif":'system-ui, sans-serif');}
 const TAU=Math.PI*2,D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 
+export function drawEngravedPlanet(ctx,x,y,rad,kind,artSeed,options){
+  const opts=options||{};
+  ctx.save();disc(ctx,x,y,rad,kind.wash,null,0);ctx.clip();
+  ctx.strokeStyle=kind.ink;ctx.globalAlpha=0.34;ctx.lineWidth=Math.max(1,rad/26);
+  const hatchAngle=artRand(artSeed,1)*Math.PI,cosA=Math.cos(hatchAngle),sinA=Math.sin(hatchAngle);
+  ctx.beginPath();
+  for(let offset=-rad;offset<=rad;offset+=Math.max(6,kind.hatch*(rad/30))){const px=x-sinA*offset,py=y+cosA*offset;ctx.moveTo(px-cosA*rad,py-sinA*rad);ctx.lineTo(px+cosA*rad,py+sinA*rad);}
+  ctx.stroke();ctx.globalAlpha=1;
+  if(kind.variantName==='Banded'){
+    ctx.fillStyle=kind.ink;ctx.globalAlpha=0.28;
+    for(let band=-2;band<=2;band++)ctx.fillRect(x-rad,y+band*rad*0.34+(artRand(artSeed,band+8)-0.5)*rad*0.1-rad*0.07,rad*2,rad*0.14);
+    ctx.globalAlpha=1;
+  }
+  if(kind.variantName==='Pocked'){for(let i=0;i<6;i++){const angle=artRand(artSeed,20+i)*TAU,dist=artRand(artSeed,30+i)*rad*0.62;ring(ctx,x+Math.cos(angle)*dist,y+Math.sin(angle)*dist,rad*(0.1+artRand(artSeed,40+i)*0.13),kind.ink,Math.max(1.2,rad/22));}}
+  disc(ctx,x-rad*0.32,y-rad*0.36,rad*0.42,'rgba(255,250,230,0.35)',null,0);
+  ctx.restore();
+  if(kind.variantName==='Ringed'){ellipse(ctx,x,y,rad*1.45,rad*0.42,-0.32,kind.ink,Math.max(2,rad/12));ellipse(ctx,x,y,rad*1.62,rad*0.48,-0.32,BRASS,Math.max(1.2,rad/20));}
+  if(kind.variantName==='Twin-Mooned'){for(let i=0;i<2;i++){const angle=artRand(artSeed,60+i)*TAU;disc(ctx,x+Math.cos(angle)*rad*1.35,y+Math.sin(angle)*rad*1.05,rad*(0.22-i*0.05),kind.wash,INK,Math.max(1.5,rad/20));}}
+  if(kind.variantName==='Aurora-Lit'){
+    ctx.save();ctx.strokeStyle='#3f9e6e';ctx.lineWidth=Math.max(2,rad/10);ctx.globalAlpha=0.8;
+    for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(x,y+rad*0.2,rad*(1.08+i*0.14),Math.PI*1.15,Math.PI*1.85);ctx.stroke();}
+    ctx.restore();
+  }
+  ring(ctx,x,y,rad,INK,Math.max(2.4,rad/11));
+  if(kind.typeName==='Hollow')ring(ctx,x,y,rad*0.78,CREAM,Math.max(2,rad/14));
+  if(opts.charted)ring(ctx,x,y,rad+Math.max(3,rad/9),BRASS,Math.max(2,rad/15));
+}
+
 function artRand(seed,index){
   let hash=(seed^Math.imul(index+1,0x9e3779b9))>>>0;
   hash=Math.imul(hash^(hash>>>15),0x85ebca6b);hash^=hash>>>13;
@@ -46,34 +74,6 @@ function fillPath(ctx,pts,fill,stroke,lw){
 }
 export function text(ctx,str,x,y,font,fill,align){ctx.font=font;ctx.fillStyle=fill;ctx.textAlign=align||'left';ctx.fillText(str,x,y);}
 function ellipse(ctx,x,y,rx,ry,rot,stroke,lw){ctx.beginPath();ctx.ellipse(x,y,rx,ry,rot,0,TAU);ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}
-
-export function drawEngravedPlanet(ctx,x,y,rad,kind,artSeed,options){
-  const opts=options||{};
-  ctx.save();disc(ctx,x,y,rad,kind.wash,null,0);ctx.clip();
-  ctx.strokeStyle=kind.ink;ctx.globalAlpha=0.34;ctx.lineWidth=Math.max(1,rad/26);
-  const hatchAngle=artRand(artSeed,1)*Math.PI,cosA=Math.cos(hatchAngle),sinA=Math.sin(hatchAngle);
-  ctx.beginPath();
-  for(let offset=-rad;offset<=rad;offset+=Math.max(6,kind.hatch*(rad/30))){const px=x-sinA*offset,py=y+cosA*offset;ctx.moveTo(px-cosA*rad,py-sinA*rad);ctx.lineTo(px+cosA*rad,py+sinA*rad);}
-  ctx.stroke();ctx.globalAlpha=1;
-  if(kind.variantName==='Banded'){
-    ctx.fillStyle=kind.ink;ctx.globalAlpha=0.28;
-    for(let band=-2;band<=2;band++)ctx.fillRect(x-rad,y+band*rad*0.34+(artRand(artSeed,band+8)-0.5)*rad*0.1-rad*0.07,rad*2,rad*0.14);
-    ctx.globalAlpha=1;
-  }
-  if(kind.variantName==='Pocked'){for(let i=0;i<6;i++){const angle=artRand(artSeed,20+i)*TAU,dist=artRand(artSeed,30+i)*rad*0.62;ring(ctx,x+Math.cos(angle)*dist,y+Math.sin(angle)*dist,rad*(0.1+artRand(artSeed,40+i)*0.13),kind.ink,Math.max(1.2,rad/22));}}
-  disc(ctx,x-rad*0.32,y-rad*0.36,rad*0.42,'rgba(255,250,230,0.35)',null,0);
-  ctx.restore();
-  if(kind.variantName==='Ringed'){ellipse(ctx,x,y,rad*1.45,rad*0.42,-0.32,kind.ink,Math.max(2,rad/12));ellipse(ctx,x,y,rad*1.62,rad*0.48,-0.32,BRASS,Math.max(1.2,rad/20));}
-  if(kind.variantName==='Twin-Mooned'){for(let i=0;i<2;i++){const angle=artRand(artSeed,60+i)*TAU;disc(ctx,x+Math.cos(angle)*rad*1.35,y+Math.sin(angle)*rad*1.05,rad*(0.22-i*0.05),kind.wash,INK,Math.max(1.5,rad/20));}}
-  if(kind.variantName==='Aurora-Lit'){
-    ctx.save();ctx.strokeStyle='#3f9e6e';ctx.lineWidth=Math.max(2,rad/10);ctx.globalAlpha=0.8;
-    for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(x,y+rad*0.2,rad*(1.08+i*0.14),Math.PI*1.15,Math.PI*1.85);ctx.stroke();}
-    ctx.restore();
-  }
-  ring(ctx,x,y,rad,INK,Math.max(2.4,rad/11));
-  if(kind.typeName==='Hollow')ring(ctx,x,y,rad*0.78,CREAM,Math.max(2,rad/14));
-  if(opts.charted)ring(ctx,x,y,rad+Math.max(3,rad/9),BRASS,Math.max(2,rad/15));
-}
 
 function drawOrreryShip(ctx,x,y,heading,scale,plume,trail,time){
   const s=scale;

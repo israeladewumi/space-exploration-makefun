@@ -40,6 +40,89 @@ export function refreshMedals(e){
   e.counters.drift=Math.round(e.ship.drift);
   e.medalCount=awardMedals(e.counters).count;
 }
+export function tickExpedition(e,dt,controls){
+  const input=controls||{},s=e.ship,c=e.counters;
+  e.time+=dt;if(e.endState){updateContextPrompt(e);return e;}
+  if(input.scan){
+    const outcome=castScanPulse(e,blindZonesOf(e));
+    if(outcome.cast){
+      c.scans++;advanceSolClock(e,'scan');
+      for(const z of e.hazards)if(Math.hypot(z.x-s.x,z.y-s.y)<=e.scan.radius+z.radius*0.4)z.revealed=true;
+      playBlip(e,880,0.12);
+    }
+  }
+  updateScanPulse(e,dt);const tx=input.thrustX||0,ty=input.thrustY||0;
+  if(input.brake)brakeToHold(s,dt);
+  else if(tx!==0||ty!==0)applyThrust(s,tx,ty,dt,{boost:input.boost,burnFactor:e.bonuses.thrustBurnFactor});
+  else{s.thrusting=false;s.braking=false;}
+  driftShip(s,dt);const he=updateHazards(e,dt);
+  if(he.weatheredNow.length>0){c.weathered+=he.weatheredNow.length;for(const z of he.weatheredNow)note(e,'Weathered '+z.kindId.replace(/-/g,' '),'hazard cleared','hazard');}
+  if(he.sprung)note(e,'Pirate beacon!','false cache — 150 taken','hazard');
+  const sector=sectorOfPoint(s.x,s.y);
+  if(!e.entered.has(sector)){e.entered.add(sector);c.deepSector=Math.max(c.deepSector,sector+1);advanceSolClock(e,'sector');note(e,'Entered '+sectorName(sector),'SOL '+e.sol,'sector');}
+  const obs=nearShip(e,sys=>sys.siteId==='observatory'&&sys.charted);
+  if(obs&&D(obs,s)<=DOCK_RANGE){if(e.dockedAt!==obs.id||e.unbanked>0||s.starlight<STARLIGHT_CAP||s.hull<HULL_MAX){dockAtObservatory(e,obs,false);playBlip(e,660,0.15);}}
+  else e.dockedAt=null;
+  if(s.starlight<100)e.lowFuel=true;if(e.lowFuel&&s.starlight>=100){c.closeCalls++;e.lowFuel=false;}
+  e.zeroTime=s.starlight<=0?e.zeroTime+dt:0;const target=surveyTargetFor(e);
+  if(input.surveyHeld&&target){
+    e.surveySys=target;
+    if(surveySite(e,target,dt,true,he.damaged).complete){applySurveyOutcome(e,completeSurvey(e,target,createSeededRandom(deriveSeed(e.seed,'survey-'+c.surveys))));playBlip(e,990,0.18);}
+  }else if(e.survey)surveySite(e,SYS(e)[e.survey.systemId],dt,false,he.damaged);
+  if(e.survey&&e.survey.progress>0)e.screen='survey';
+  else if(e.screen==='survey'&&!e.burst)e.screen='chart';
+  if(e.burst){e.burst.t+=dt;if(e.burst.t>8)e.burst=null;}
+  if(e.fragment){e.fragment.t+=dt;if(e.fragment.t>12)e.fragment=null;}
+  if(c.charted>=STAR_SYSTEM_COUNT)completeExpedition(e,'victory');
+  else if(s.hull<=0)completeExpedition(e,'wrecked');
+  else if(e.sol>=SOL_DEADLINE)completeExpedition(e,'alignment');
+  else if(s.starlight<=0&&((shipSpeed(s)<STRANDED_SPEED&&!driftCanReachRefuel(e))||e.zeroTime>20))completeExpedition(e,'stranded');
+  refreshMedals(e);updateContextPrompt(e);return e;
+}
+export function scanNow(e){
+  autopilotStep(e,{scan:true});
+  for(let i=0;i<45;i++)autopilotStep(e,{});
+}
+export function surveyNow(e,sys){
+  const s=e.ship;
+  if(!sys.revealed){
+    flyTo(e,sys.x,sys.y,{arrive:300,hullFloor:30});scanNow(e);
+    if(!sys.revealed){flyTo(e,sys.x,sys.y,{arrive:60,hullFloor:30});scanNow(e);}
+    if(!sys.revealed)return false;
+  }
+  const approaches=surveyApproachPoints(e,sys),ss=s.starlight;
+  let ai=0,ap=approaches[0],guard=0,stalled=0,lastProgress=-1;
+  flyTo(e,ap.x,ap.y,{arrive:20,hullFloor:30});
+  while(!sys.charted&&guard<2600&&!e.endState){
+    if(s.hull<50||ss-s.starlight>380)return false;
+    if(guard%60===59){const w=hazardWarningFor(e);if(w&&w.inside&&w.kind.hullRate>0)flyTo(e,ap.x,ap.y,{arrive:20,hullFloor:30});}
+    autopilotStep(e,{surveyHeld:true,flyTarget:ap,arrive:8});
+    const progress=e.survey&&e.survey.systemId===sys.id?e.survey.progress:0;
+    if(progress>lastProgress+0.001){lastProgress=progress;stalled=0;}
+    else if(++stalled>110&&ai<approaches.length-1){ai++;ap=approaches[ai];flyTo(e,ap.x,ap.y,{arrive:20,hullFloor:30});stalled=0;lastProgress=-1;}
+    guard++;
+  }
+  return sys.charted;
+}
+export function drawFrame(ctx,e){
+  const region=mainRegionFor(e);
+  ctx.fillStyle='#e9d9b4';ctx.fillRect(0,0,1280,720);
+  if(e.screen==='starmap')drawStarMap(ctx,e,region);
+  else if(e.screen==='atlas')drawWorldAtlas(ctx,e,region);
+  else if(e.screen==='survey'){
+    drawSurveyCloseUp(ctx,e,region);
+    drawLiveChartInset(ctx,e,region.x+region.w-376,region.y+12,360,220);
+    drawNextUpgradePanel(ctx,e,region.x+region.w-376,region.y+244,360);
+  }else{
+    e.camera=drawStarChart(ctx,e,region);drawScanChip(ctx,e,region);
+    if(e.routeCmp){drawRoutePanel(ctx,e,region.x+region.w-452,region.y+12,436);drawNextUpgradePanel(ctx,e,region.x+region.w-452,region.y+188,436);}
+    if(sectorOfPoint(e.ship.x,e.ship.y)===7)drawOrreryAssembly(ctx,e,region.x+12,region.y+12,430,150);
+  }
+  if(e.screen==='chart'||e.screen==='survey')drawDiscoveryBurst(ctx,e,region);
+  drawHudFrame(ctx,e);
+  if(e.overlay==='pause')drawPauseOverlay(ctx,e);if(e.overlay==='help')drawHelpOverlay(ctx,e);
+  if(e.endState)drawEndOverlay(ctx,e);
+}
 export function setScreen(e,screen){e.screen=screen;}
 export function cycleScreen(e){
   e.screen=e.screen==='chart'||e.screen==='survey'?'starmap':e.screen==='starmap'?'atlas':'chart';
@@ -154,64 +237,6 @@ function updateContextPrompt(e){
   if(e.ship.starlight<400){e.prompt='STARLIGHT LOW — find a cache';return;}
   e.prompt=SYS(e).some(sys=>sys.revealed&&!sys.charted)?'Fly to a revealed system · SPACE scans':'SPACE — scan for systems';
 }
-export function tickExpedition(e,dt,controls){
-  const input=controls||{},s=e.ship,c=e.counters;
-  e.time+=dt;if(e.endState){updateContextPrompt(e);return e;}
-  if(input.scan){
-    const outcome=castScanPulse(e,blindZonesOf(e));
-    if(outcome.cast){
-      c.scans++;advanceSolClock(e,'scan');
-      for(const z of e.hazards)if(Math.hypot(z.x-s.x,z.y-s.y)<=e.scan.radius+z.radius*0.4)z.revealed=true;
-      playBlip(e,880,0.12);
-    }
-  }
-  updateScanPulse(e,dt);const tx=input.thrustX||0,ty=input.thrustY||0;
-  if(input.brake)brakeToHold(s,dt);
-  else if(tx!==0||ty!==0)applyThrust(s,tx,ty,dt,{boost:input.boost,burnFactor:e.bonuses.thrustBurnFactor});
-  else{s.thrusting=false;s.braking=false;}
-  driftShip(s,dt);const he=updateHazards(e,dt);
-  if(he.weatheredNow.length>0){c.weathered+=he.weatheredNow.length;for(const z of he.weatheredNow)note(e,'Weathered '+z.kindId.replace(/-/g,' '),'hazard cleared','hazard');}
-  if(he.sprung)note(e,'Pirate beacon!','false cache — 150 taken','hazard');
-  const sector=sectorOfPoint(s.x,s.y);
-  if(!e.entered.has(sector)){e.entered.add(sector);c.deepSector=Math.max(c.deepSector,sector+1);advanceSolClock(e,'sector');note(e,'Entered '+sectorName(sector),'SOL '+e.sol,'sector');}
-  const obs=nearShip(e,sys=>sys.siteId==='observatory'&&sys.charted);
-  if(obs&&D(obs,s)<=DOCK_RANGE){if(e.dockedAt!==obs.id||e.unbanked>0||s.starlight<STARLIGHT_CAP||s.hull<HULL_MAX){dockAtObservatory(e,obs,false);playBlip(e,660,0.15);}}
-  else e.dockedAt=null;
-  if(s.starlight<100)e.lowFuel=true;if(e.lowFuel&&s.starlight>=100){c.closeCalls++;e.lowFuel=false;}
-  e.zeroTime=s.starlight<=0?e.zeroTime+dt:0;const target=surveyTargetFor(e);
-  if(input.surveyHeld&&target){
-    e.surveySys=target;
-    if(surveySite(e,target,dt,true,he.damaged).complete){applySurveyOutcome(e,completeSurvey(e,target,createSeededRandom(deriveSeed(e.seed,'survey-'+c.surveys))));playBlip(e,990,0.18);}
-  }else if(e.survey)surveySite(e,SYS(e)[e.survey.systemId],dt,false,he.damaged);
-  if(e.survey&&e.survey.progress>0)e.screen='survey';
-  else if(e.screen==='survey'&&!e.burst)e.screen='chart';
-  if(e.burst){e.burst.t+=dt;if(e.burst.t>8)e.burst=null;}
-  if(e.fragment){e.fragment.t+=dt;if(e.fragment.t>12)e.fragment=null;}
-  if(c.charted>=STAR_SYSTEM_COUNT)completeExpedition(e,'victory');
-  else if(s.hull<=0)completeExpedition(e,'wrecked');
-  else if(e.sol>=SOL_DEADLINE)completeExpedition(e,'alignment');
-  else if(s.starlight<=0&&((shipSpeed(s)<STRANDED_SPEED&&!driftCanReachRefuel(e))||e.zeroTime>20))completeExpedition(e,'stranded');
-  refreshMedals(e);updateContextPrompt(e);return e;
-}
-export function drawFrame(ctx,e){
-  const region=mainRegionFor(e);
-  ctx.fillStyle='#e9d9b4';ctx.fillRect(0,0,1280,720);
-  if(e.screen==='starmap')drawStarMap(ctx,e,region);
-  else if(e.screen==='atlas')drawWorldAtlas(ctx,e,region);
-  else if(e.screen==='survey'){
-    drawSurveyCloseUp(ctx,e,region);
-    drawLiveChartInset(ctx,e,region.x+region.w-376,region.y+12,360,220);
-    drawNextUpgradePanel(ctx,e,region.x+region.w-376,region.y+244,360);
-  }else{
-    e.camera=drawStarChart(ctx,e,region);drawScanChip(ctx,e,region);
-    if(e.routeCmp){drawRoutePanel(ctx,e,region.x+region.w-452,region.y+12,436);drawNextUpgradePanel(ctx,e,region.x+region.w-452,region.y+188,436);}
-    if(sectorOfPoint(e.ship.x,e.ship.y)===7)drawOrreryAssembly(ctx,e,region.x+12,region.y+12,430,150);
-  }
-  if(e.screen==='chart'||e.screen==='survey')drawDiscoveryBurst(ctx,e,region);
-  drawHudFrame(ctx,e);
-  if(e.overlay==='pause')drawPauseOverlay(ctx,e);if(e.overlay==='help')drawHelpOverlay(ctx,e);
-  if(e.endState)drawEndOverlay(ctx,e);
-}
 let audio=null;
 export function playBlip(e,frequency,seconds){
   if(e.muted||typeof window==='undefined'||!audio)return;
@@ -288,32 +313,6 @@ export function surveyApproachPoints(e,sys){
   }
   return scored.sort((a,b)=>b.score-a.score);
 }
-export function scanNow(e){
-  autopilotStep(e,{scan:true});
-  for(let i=0;i<45;i++)autopilotStep(e,{});
-}
-export function surveyNow(e,sys){
-  const s=e.ship;
-  if(!sys.revealed){
-    flyTo(e,sys.x,sys.y,{arrive:300,hullFloor:30});scanNow(e);
-    if(!sys.revealed){flyTo(e,sys.x,sys.y,{arrive:60,hullFloor:30});scanNow(e);}
-    if(!sys.revealed)return false;
-  }
-  const approaches=surveyApproachPoints(e,sys),ss=s.starlight;
-  let ai=0,ap=approaches[0],guard=0,stalled=0,lastProgress=-1;
-  flyTo(e,ap.x,ap.y,{arrive:20,hullFloor:30});
-  while(!sys.charted&&guard<2600&&!e.endState){
-    if(s.hull<50||ss-s.starlight>380)return false;
-    if(guard%60===59){const w=hazardWarningFor(e);if(w&&w.inside&&w.kind.hullRate>0)flyTo(e,ap.x,ap.y,{arrive:20,hullFloor:30});}
-    autopilotStep(e,{surveyHeld:true,flyTarget:ap,arrive:8});
-    const progress=e.survey&&e.survey.systemId===sys.id?e.survey.progress:0;
-    if(progress>lastProgress+0.001){lastProgress=progress;stalled=0;}
-    else if(++stalled>110&&ai<approaches.length-1){ai++;ap=approaches[ai];flyTo(e,ap.x,ap.y,{arrive:20,hullFloor:30});stalled=0;lastProgress=-1;}
-    guard++;
-  }
-  return sys.charted;
-}
-
 export function dockNow(e){
   const chartedObs=nearShip(e,sys=>sys.siteId==='observatory'&&sys.charted),anyObs=nearShip(e,sys=>sys.siteId==='observatory');
   const cand=chartedObs&&anyObs&&chartedObs.id!==anyObs.id?(D(chartedObs,e.ship)<D(anyObs,e.ship)+1600?[chartedObs,anyObs]:[anyObs,chartedObs]):anyObs?[anyObs]:[];
