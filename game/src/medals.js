@@ -23,7 +23,7 @@ export const MEDAL_CATEGORIES = [
   category(0, 'systemsCharted', 'Chartmaker', 1, 72),
   category(1, 'relicsRecovered', 'Relic Keeper', 1, 48),
   category(2, 'scansCast', 'Pulse Caster', 1, 60),
-  category(3, 'hazardsWeathered', 'Storm Rider', 1, 24),
+  category(3, 'hazardsWeathered', 'Storm Rider', 1, 12),
   category(4, 'nearStrandings', 'Close Shave', 1, 8),
   category(5, 'pointsBanked', 'Vault Keeper', 1000, 10000000),
   category(6, 'setsCompleted', 'Set Finisher', 1, 6),

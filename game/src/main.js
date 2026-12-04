@@ -181,11 +181,11 @@ function applySiteOutcome(exp, outcome) {
 
 export function dockAtObservatory(exp, system, fromSurvey) {
   const bankedNow = exp.unbanked;
-  const meaningful = bankedNow > 0 || exp.ship.starlight < STARLIGHT_CAP || exp.ship.hull < HULL_MAX;
+  const meaningful = bankedNow > 0 || exp.ship.starlight < STARLIGHT_CAP - 30 || exp.ship.hull < HULL_MAX - 3;
   if (bankedNow > 0) {
     bankPointsAtObservatory(exp);
   }
-  const repaired = exp.ship.hull < HULL_MAX;
+  const repaired = exp.ship.hull < HULL_MAX - 3;
   exp.starlightRefilledTotal += STARLIGHT_CAP - exp.ship.starlight;
   exp.ship.starlight = STARLIGHT_CAP;
   exp.ship.hull = HULL_MAX;
@@ -591,6 +591,7 @@ export function flyTo(exp, x, y, options) {
   const opts = options || {};
   const arriveRadius = opts.arriveRadius || 40;
   const maxSteps = opts.maxSteps || 1500;
+  const hullFloor = opts.hullFloor || 0;
   const waypoints = routeWaypoints(exp, x, y);
   let steps = 0;
   for (const waypoint of waypoints) {
@@ -602,6 +603,9 @@ export function flyTo(exp, x, y, options) {
       if (finalLeg && dist <= arriveRadius && shipSpeed(exp.ship) < 40) break;
       if (!finalLeg && dist <= 70) break;
       if (exp.endState) break;
+      if (hullFloor > 0 && exp.ship.hull < hullFloor) {
+        return { arrived: false, steps, aborted: 'hull' };
+      }
       if (exp.ship.starlight < 150 && dist > 260) {
         return { arrived: false, steps, aborted: 'starlight' };
       }
@@ -620,9 +624,17 @@ export function flyTo(exp, x, y, options) {
 }
 
 export function routeWaypoints(exp, x, y) {
-  const cautious = exp.ship.hull < 60;
+  const cautious = exp.ship.hull < 60 || Boolean(exp.avoidObservatories);
   const triggerMargin = cautious ? 110 : 46;
-  const offsetMargin = cautious ? 230 : 150;
+  const offsetMargin = cautious ? 300 : 150;
+  const avoidZones = exp.hazards.slice();
+  if (exp.avoidObservatories) {
+    for (const system of exp.chart.systems) {
+      if (system.siteKindId === 'observatory' && system.charted) {
+        avoidZones.push({ x: system.x, y: system.y, radius: 260, kindId: 'observatory-avoid' });
+      }
+    }
+  }
   const points = [{ x: exp.ship.x, y: exp.ship.y }, { x, y }];
   for (let pass = 0; pass < 3; pass++) {
     let inserted = false;
@@ -633,7 +645,7 @@ export function routeWaypoints(exp, x, y) {
       const dy = to.y - from.y;
       const lengthSq = dx * dx + dy * dy;
       if (lengthSq === 0) continue;
-      for (const zone of exp.hazards) {
+      for (const zone of avoidZones) {
         if (zone.kindId === 'dark-nebula' || zone.kindId === 'pirate-beacon') continue;
         const t = Math.max(0, Math.min(1, ((zone.x - from.x) * dx + (zone.y - from.y) * dy) / lengthSq));
         const closestX = from.x + dx * t;
@@ -647,7 +659,7 @@ export function routeWaypoints(exp, x, y) {
             x: zone.x + (-dy / length) * side * offset,
             y: zone.y + (dx / length) * side * offset,
           };
-          const insideZone = (point) => exp.hazards.some((other) =>
+          const insideZone = (point) => avoidZones.some((other) =>
             other.kindId !== 'dark-nebula' && other.kindId !== 'pirate-beacon' &&
             Math.hypot(other.x - point.x, other.y - point.y) < other.radius + 30);
           if (insideZone(waypoint)) {
@@ -705,10 +717,10 @@ export function scanNow(exp) {
 
 export function surveyNow(exp, system) {
   if (!system.revealed) {
-    flyTo(exp, system.x, system.y, { arriveRadius: 300 });
+    flyTo(exp, system.x, system.y, { arriveRadius: 300, hullFloor: 30 });
     scanNow(exp);
     if (!system.revealed) {
-      flyTo(exp, system.x, system.y, { arriveRadius: 60 });
+      flyTo(exp, system.x, system.y, { arriveRadius: 60, hullFloor: 30 });
       scanNow(exp);
     }
     if (!system.revealed) return false;
@@ -717,7 +729,7 @@ export function surveyNow(exp, system) {
   let approachIndex = 0;
   let approach = approaches[0];
   const starlightAtStart = exp.ship.starlight;
-  flyTo(exp, approach.x, approach.y, { arriveRadius: 20 });
+  flyTo(exp, approach.x, approach.y, { arriveRadius: 20, hullFloor: 30 });
   let guard = 0;
   let stalledSteps = 0;
   let lastProgress = -1;
@@ -727,7 +739,7 @@ export function surveyNow(exp, system) {
     if (guard % 60 === 59) {
       const warning = hazardWarningFor(exp);
       if (warning && warning.inside && warning.kind.hullPerSecond > 0) {
-        flyTo(exp, approach.x, approach.y, { arriveRadius: 20 });
+        flyTo(exp, approach.x, approach.y, { arriveRadius: 20, hullFloor: 30 });
       }
     }
     autopilotStep(exp, { surveyHeld: true, flyTarget: approach, arriveRadius: 8 });
@@ -740,7 +752,7 @@ export function surveyNow(exp, system) {
       if (stalledSteps > 110 && approachIndex < approaches.length - 1) {
         approachIndex++;
         approach = approaches[approachIndex];
-        flyTo(exp, approach.x, approach.y, { arriveRadius: 20 });
+        flyTo(exp, approach.x, approach.y, { arriveRadius: 20, hullFloor: 30 });
         stalledSteps = 0;
         lastProgress = -1;
       }
@@ -1286,6 +1298,7 @@ export function runShotScene(scene, seed, ctx) {
   else exp = stageCoverScan(api, seed);
   drawFrame(ctx, exp);
   window.__stagingTrace = api.readCounters(exp);
+  window.__stagingExp = exp;
   console.log('STAGING ' + scene + ' seed ' + seed + ' ' + JSON.stringify(window.__stagingTrace));
   const finish = () => {
     drawFrame(ctx, exp);
