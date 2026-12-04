@@ -22,7 +22,7 @@ import { chartedInSector, generateStarChart, nearestSystem, sectorName, sectorOf
 import { castScanPulse, updateScanPulse } from './scan-pulse.js';
 import { advanceSolClock, applySetBonus, completeSurvey, defaultBonuses, discoveryBurstFor, logDiscovery, surveySite, surveyTargetFor } from './survey-discoveries.js';
 import { applyThrust, brakeToHold, burnStarlight, createShip, driftShip, shipSpeed, steerToward } from './orrery-ship.js';
-import { blindZonesOf, hazardWarningFor, placeHazardZones, revealHazardsInSector, updateHazards } from './hazards.js';
+import { blindZonesOf, hazardKindById, hazardWarningFor, placeHazardZones, revealHazardsInSector, updateHazards } from './hazards.js';
 import { compareRoutes, courseReadout, plotCourse, routeFlightCost } from './route-planner.js';
 import { applyRescue, bankPointsAtObservatory, formatScoreNumber, grandOrreryBonus, riskTierFor, scoreDiscovery, sectorCompletionBonus } from './score.js';
 import { completedSets, nextUpgradeFor, ownedInSet, relicById, setProgressText } from './relics.js';
@@ -620,6 +620,9 @@ export function flyTo(exp, x, y, options) {
 }
 
 export function routeWaypoints(exp, x, y) {
+  const cautious = exp.ship.hull < 60;
+  const triggerMargin = cautious ? 110 : 46;
+  const offsetMargin = cautious ? 230 : 150;
   const points = [{ x: exp.ship.x, y: exp.ship.y }, { x, y }];
   for (let pass = 0; pass < 3; pass++) {
     let inserted = false;
@@ -636,10 +639,10 @@ export function routeWaypoints(exp, x, y) {
         const closestX = from.x + dx * t;
         const closestY = from.y + dy * t;
         const closestDist = Math.hypot(zone.x - closestX, zone.y - closestY);
-        if (closestDist < zone.radius + 46 && t > 0.08 && t < 0.92) {
+        if (closestDist < zone.radius + triggerMargin && t > 0.08 && t < 0.92) {
           const length = Math.sqrt(lengthSq);
           let side = ((zone.x - from.x) * dy - (zone.y - from.y) * dx) > 0 ? -1 : 1;
-          const offset = zone.radius + 150;
+          const offset = zone.radius + offsetMargin;
           let waypoint = {
             x: zone.x + (-dy / length) * side * offset,
             y: zone.y + (dx / length) * side * offset,
@@ -665,11 +668,10 @@ export function routeWaypoints(exp, x, y) {
   return points.slice(1);
 }
 
-export function surveyApproachPoint(exp, system) {
-  let best = { x: system.x, y: system.y };
-  let bestScore = -Infinity;
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
+export function surveyApproachPoints(exp, system) {
+  const scored = [];
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
     const candidate = {
       x: system.x + Math.cos(angle) * 78,
       y: system.y + Math.sin(angle) * 78,
@@ -677,15 +679,22 @@ export function surveyApproachPoint(exp, system) {
     let score = -Math.hypot(candidate.x - exp.ship.x, candidate.y - exp.ship.y) * 0.02;
     for (const zone of exp.hazards) {
       const dist = Math.hypot(zone.x - candidate.x, zone.y - candidate.y);
-      if (dist < zone.radius) score -= 1000;
-      else if (dist < zone.radius + 60) score -= 60;
+      const kind = hazardKindById(zone.kindId);
+      if (kind && kind.hullPerSecond > 0) {
+        if (dist < zone.radius) score -= 1000;
+        else if (dist < zone.radius + 25) score -= 150;
+      } else if (zone.kindId === 'gravity-reef' || zone.kindId === 'the-stillness' || zone.kindId === 'hull-leeches') {
+        if (dist < zone.radius) score -= 80;
+      }
     }
-    if (score > bestScore) {
-      bestScore = score;
-      best = candidate;
-    }
+    scored.push({ x: candidate.x, y: candidate.y, score });
   }
-  return best;
+  scored.sort((a, b) => b.score - a.score);
+  return scored;
+}
+
+export function surveyApproachPoint(exp, system) {
+  return surveyApproachPoints(exp, system)[0];
 }
 
 export function scanNow(exp) {
@@ -704,20 +713,37 @@ export function surveyNow(exp, system) {
     }
     if (!system.revealed) return false;
   }
-  const approach = surveyApproachPoint(exp, system);
+  const approaches = surveyApproachPoints(exp, system);
+  let approachIndex = 0;
+  let approach = approaches[0];
+  const starlightAtStart = exp.ship.starlight;
   flyTo(exp, approach.x, approach.y, { arriveRadius: 20 });
   let guard = 0;
-  let pausedSteps = 0;
-  while (!system.charted && guard < 420 && !exp.endState) {
-    if (exp.ship.hull < 35) return false;
-    const hullBefore = exp.ship.hull;
-    autopilotStep(exp, { surveyHeld: true, flyTarget: approach, arriveRadius: 20 });
-    if (exp.ship.hull < hullBefore) pausedSteps++;
-    else pausedSteps = 0;
-    if (pausedSteps > 45) {
-      const retry = surveyApproachPoint(exp, system);
-      flyTo(exp, retry.x, retry.y, { arriveRadius: 20 });
-      pausedSteps = 0;
+  let stalledSteps = 0;
+  let lastProgress = -1;
+  while (!system.charted && guard < 2600 && !exp.endState) {
+    if (exp.ship.hull < 50) return false;
+    if (starlightAtStart - exp.ship.starlight > 380) return false;
+    if (guard % 60 === 59) {
+      const warning = hazardWarningFor(exp);
+      if (warning && warning.inside && warning.kind.hullPerSecond > 0) {
+        flyTo(exp, approach.x, approach.y, { arriveRadius: 20 });
+      }
+    }
+    autopilotStep(exp, { surveyHeld: true, flyTarget: approach, arriveRadius: 8 });
+    const progress = exp.survey && exp.survey.systemId === system.id ? exp.survey.progress : 0;
+    if (progress > lastProgress + 0.001) {
+      lastProgress = progress;
+      stalledSteps = 0;
+    } else {
+      stalledSteps++;
+      if (stalledSteps > 110 && approachIndex < approaches.length - 1) {
+        approachIndex++;
+        approach = approaches[approachIndex];
+        flyTo(exp, approach.x, approach.y, { arriveRadius: 20 });
+        stalledSteps = 0;
+        lastProgress = -1;
+      }
     }
     guard++;
   }
@@ -727,17 +753,23 @@ export function surveyNow(exp, system) {
 export function dockNow(exp) {
   const chartedObservatory = nearestSystem(exp.chart, exp.ship.x, exp.ship.y, (system) => system.siteKindId === 'observatory' && system.charted);
   const anyObservatory = nearestSystem(exp.chart, exp.ship.x, exp.ship.y, (system) => system.siteKindId === 'observatory');
-  let observatory = anyObservatory;
-  if (chartedObservatory && anyObservatory) {
+  const candidates = [];
+  if (chartedObservatory && anyObservatory && chartedObservatory.id !== anyObservatory.id) {
     const chartedDist = Math.hypot(chartedObservatory.x - exp.ship.x, chartedObservatory.y - exp.ship.y);
     const anyDist = Math.hypot(anyObservatory.x - exp.ship.x, anyObservatory.y - exp.ship.y);
-    if (chartedDist < anyDist + 800) observatory = chartedObservatory;
+    if (chartedDist < anyDist + 1600) candidates.push(chartedObservatory, anyObservatory);
+    else candidates.push(anyObservatory, chartedObservatory);
+  } else if (anyObservatory) {
+    candidates.push(anyObservatory);
   }
-  if (!observatory) return false;
-  if (!observatory.charted) surveyNow(exp, observatory);
-  flyTo(exp, observatory.x, observatory.y, { arriveRadius: 30 });
-  for (let i = 0; i < 10 && exp.dockedAt !== observatory.id; i++) autopilotStep(exp, {});
-  return exp.dockedAt === observatory.id;
+  for (const observatory of candidates) {
+    if (!observatory.charted) surveyNow(exp, observatory);
+    if (!observatory.charted) continue;
+    flyTo(exp, observatory.x, observatory.y, { arriveRadius: 30 });
+    for (let i = 0; i < 10 && exp.dockedAt !== observatory.id; i++) autopilotStep(exp, {});
+    if (exp.dockedAt === observatory.id) return true;
+  }
+  return false;
 }
 
 export function refuelNow(exp) {
@@ -748,7 +780,8 @@ export function refuelNow(exp) {
   });
   if (!refuel) return false;
   if (refuel.siteKindId === 'observatory') return dockNow(exp);
-  return surveyNow(exp, refuel);
+  if (surveyNow(exp, refuel)) return true;
+  return dockNow(exp);
 }
 
 export function readCounters(exp) {
@@ -776,40 +809,44 @@ export function playCasual(exp, options) {
   const opts = options || {};
   const targetSystems = opts.targetSystems || STAR_SYSTEM_COUNT;
   const allowRefuel = opts.allowRefuel !== false;
-  const bankThreshold = opts.bankThreshold || 280000;
+  const bankThreshold = opts.bankThreshold || 240000;
   const refuelThreshold = opts.refuelThreshold || 1100;
   const preferMetKinds = Boolean(opts.preferMetKinds);
-  const avoid = new Set();
+  const avoid = new Map();
+  const isAvoided = (system) => avoid.has(system.id) && exp.counters.systemsCharted < avoid.get(system.id) + 3;
+  const markAvoid = (system) => avoid.set(system.id, exp.counters.systemsCharted);
   let guard = 0;
-  while (exp.counters.systemsCharted < targetSystems && !exp.endState && guard < 600) {
+  let lastSystems = -1;
+  while (exp.counters.systemsCharted < targetSystems && !exp.endState && guard < 240) {
+    if (exp.counters.systemsCharted !== lastSystems) {
+      lastSystems = exp.counters.systemsCharted;
+      guard = 0;
+    }
     guard++;
-    if (allowRefuel && exp.ship.hull < 60) {
+    if (allowRefuel && exp.ship.hull < 70) {
       if (exp.traceCasual) exp.casualTrace.push('iter ' + guard + ' dock-hull star ' + Math.round(exp.ship.starlight));
-      dockNow(exp);
-      continue;
+      if (dockNow(exp)) continue;
     }
     if (allowRefuel && exp.ship.starlight < refuelThreshold) {
       if (exp.traceCasual) exp.casualTrace.push('iter ' + guard + ' refuel star ' + Math.round(exp.ship.starlight) + ' pos ' + Math.round(exp.ship.x) + ',' + Math.round(exp.ship.y));
-      refuelNow(exp);
-      continue;
+      if (refuelNow(exp)) continue;
     }
     if (allowRefuel && exp.unbanked > bankThreshold) {
       if (exp.traceCasual) exp.casualTrace.push('iter ' + guard + ' dock-bank star ' + Math.round(exp.ship.starlight));
-      dockNow(exp);
-      continue;
+      if (dockNow(exp)) continue;
     }
-    if (exp.ship.hull < 55) {
-      const shrine = nearestSystem(exp.chart, exp.ship.x, exp.ship.y, (system) => system.siteKindId === 'pilgrim-shrine' && !system.charted && !avoid.has(system.id));
+    if (exp.ship.hull < (allowRefuel ? 55 : 68)) {
+      const shrine = nearestSystem(exp.chart, exp.ship.x, exp.ship.y, (system) => system.siteKindId === 'pilgrim-shrine' && !system.charted && !isAvoided(system));
       if (shrine) {
         if (surveyNow(exp, shrine)) continue;
-        avoid.add(shrine.id);
+        markAvoid(shrine);
       } else if (allowRefuel) {
         dockNow(exp);
         continue;
       }
     }
     const pickTarget = (extra) => nearestSystem(exp.chart, exp.ship.x, exp.ship.y, (system) =>
-      system.revealed && !system.charted && !avoid.has(system.id) &&
+      system.revealed && !system.charted && !isAvoided(system) &&
       (allowRefuel || (system.siteKindId !== 'cache' && system.siteKindId !== 'garden-anchor' && system.siteKindId !== 'observatory')) &&
       (!extra || extra(system)));
     let target = pickTarget((system) =>
@@ -827,10 +864,11 @@ export function playCasual(exp, options) {
       scanNow(exp);
       target = pickTarget(null);
       if (!target) {
-        const unrevealed = nearestSystem(exp.chart, exp.ship.x, exp.ship.y, (system) => !system.revealed);
+        const unrevealed = nearestSystem(exp.chart, exp.ship.x, exp.ship.y, (system) => !system.revealed && !isAvoided(system));
         if (!unrevealed) break;
-        flyTo(exp, unrevealed.x, unrevealed.y, { arriveRadius: 120 });
+        flyTo(exp, unrevealed.x, unrevealed.y, { arriveRadius: 60 });
         scanNow(exp);
+        if (!unrevealed.revealed) markAvoid(unrevealed);
         continue;
       }
     }
@@ -849,17 +887,40 @@ export function playCasual(exp, options) {
         continue;
       }
     }
-    if (Math.hypot(target.x - exp.ship.x, target.y - exp.ship.y) > exp.bonuses.scanRadius * 0.9 && exp.ship.starlight > 300) {
-      scanNow(exp);
-    }
     plotCourse(exp, target.x, target.y);
     const surveyed = surveyNow(exp, target);
     if (exp.traceCasual) {
       exp.casualTrace.push('iter ' + guard + ' target ' + target.id + ' surveyed ' + surveyed + ' star ' + Math.round(exp.ship.starlight) + ' hull ' + Math.round(exp.ship.hull) + ' pos ' + Math.round(exp.ship.x) + ',' + Math.round(exp.ship.y) + ' sys ' + exp.counters.systemsCharted);
     }
     if (!surveyed && !exp.endState) {
-      avoid.add(target.id);
-      dockNow(exp);
+      markAvoid(target);
+      if (allowRefuel) dockNow(exp);
+    }
+    if (!allowRefuel && exp.ship.starlight < 220 && !exp.endState) {
+      for (let attempt = 0; attempt < 8 && !exp.endState && exp.ship.starlight > 0; attempt++) {
+        const goal = nearestSystem(exp.chart, exp.ship.x, exp.ship.y, (system) =>
+          !system.charted && system.siteKindId !== 'cache' && system.siteKindId !== 'garden-anchor' && system.siteKindId !== 'observatory');
+        if (!goal) break;
+        surveyNow(exp, goal);
+      }
+      let burnSteps = 0;
+      while (!exp.endState && exp.ship.starlight > 0 && burnSteps < 2400) {
+        let farthest = null;
+        let farthestDist = -1;
+        for (const system of exp.chart.systems) {
+          if (system.charted) continue;
+          const dist = Math.hypot(system.x - exp.ship.x, system.y - exp.ship.y);
+          if (dist > farthestDist) {
+            farthestDist = dist;
+            farthest = system;
+          }
+        }
+        if (!farthest) break;
+        autopilotStep(exp, { flyTarget: { x: farthest.x, y: farthest.y }, boost: true });
+        burnSteps++;
+      }
+      for (let step = 0; step < 750 && !exp.endState; step++) autopilotStep(exp, {});
+      break;
     }
   }
   return readCounters(exp);
@@ -1139,7 +1200,7 @@ function handleLiveKeys(exp, input) {
 function boot() {
   const canvas = document.getElementById('orrery-chart');
   const ctx = canvas.getContext('2d');
-  window.__orrery = { startExpedition, stagingApi, tickExpedition, surveyNow, playCasual, readCounters, flyTo, autopilotStep, scanNow, dockNow };
+  window.__orrery = { startExpedition, stagingApi, tickExpedition, surveyNow, playCasual, readCounters, flyTo, autopilotStep, scanNow, dockNow, surveyApproachPoints, hazardWarningFor, routeWaypoints };
   const params = new URLSearchParams(window.location.search);
   const seed = params.has('seed') ? Number(params.get('seed')) : DEFAULT_SEED;
   const shot = params.get('shot');

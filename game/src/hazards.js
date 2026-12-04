@@ -28,24 +28,54 @@ export function placeHazardZones(chart, random) {
   const zones = [];
   const zoneCount = 11;
   const home = chart.systems[chart.homeSystemId];
-  const positionIsFair = (x, y, radius) => {
+  const damagingKind = (kindId) => {
+    const kind = HAZARD_KINDS.find((entry) => entry.id === kindId);
+    return kind && kind.hullPerSecond > 0;
+  };
+  const systemKeepsSafeSurveyRing = (system, candidate) => {
+    let safePoints = 0;
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      const x = system.x + Math.cos(angle) * 78;
+      const y = system.y + Math.sin(angle) * 78;
+      if (Math.hypot(candidate.x - x, candidate.y - y) < candidate.radius + 10) continue;
+      let blocked = false;
+      for (const zone of zones) {
+        if (!damagingKind(zone.kindId)) continue;
+        if (Math.hypot(zone.x - x, zone.y - y) < zone.radius + 10) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) safePoints++;
+    }
+    return safePoints >= 4;
+  };
+  const positionIsFair = (x, y, radius, kindId) => {
     if (Math.hypot(home.x - x, home.y - y) < radius + 220) return false;
     for (const system of chart.systems) {
       if (Math.hypot(system.x - x, system.y - y) < radius - 70) return false;
     }
+    if (damagingKind(kindId)) {
+      const candidate = { x, y, radius };
+      for (const system of chart.systems) {
+        if (Math.hypot(system.x - x, system.y - y) > radius + 220) continue;
+        if (!systemKeepsSafeSurveyRing(system, candidate)) return false;
+      }
+    }
     return true;
   };
-  const findFairSpot = (rect, radius) => {
+  const findFairSpot = (rect, radius, kindId) => {
     for (let attempt = 0; attempt < 40; attempt++) {
       const x = random.range(rect.x0 + 190, rect.x1 - 190);
       const y = random.range(rect.y0 + 170, rect.y1 - 170);
-      if (positionIsFair(x, y, radius)) return { x, y, radius };
+      if (positionIsFair(x, y, radius, kindId)) return { x, y, radius };
     }
     for (let attempt = 0; attempt < 80; attempt++) {
       const shrunk = Math.max(135, radius - attempt * 2);
       const x = random.range(140, 4260);
       const y = random.range(140, 1660);
-      if (positionIsFair(x, y, shrunk)) return { x, y, radius: shrunk };
+      if (positionIsFair(x, y, shrunk, kindId)) return { x, y, radius: shrunk };
     }
     let best = null;
     let bestClearance = -Infinity;
@@ -68,7 +98,7 @@ export function placeHazardZones(chart, random) {
     const sector = Math.min(SECTOR_COUNT - 1, Math.floor(Math.pow(sectorBias, 0.62) * SECTOR_COUNT));
     const rect = sectorRect(sector);
     const kind = HAZARD_KINDS[random.int(0, HAZARD_COUNT - 1)];
-    const spot = findFairSpot(rect, random.range(170, 265));
+    const spot = findFairSpot(rect, random.range(170, 265), kind.id);
     zones.push({
       id: i,
       kindId: kind.id,
@@ -82,7 +112,7 @@ export function placeHazardZones(chart, random) {
     });
   }
   const stormSector = 5;
-  const stormSpot = findFairSpot(sectorRect(stormSector), 290);
+  const stormSpot = findFairSpot(sectorRect(stormSector), 290, 'ion-storm');
   zones.push({
     id: zoneCount,
     kindId: 'ion-storm',

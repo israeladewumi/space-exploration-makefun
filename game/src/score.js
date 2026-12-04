@@ -25,8 +25,9 @@ export function depthTierFor(system) {
 export function riskTierFor(exp, system, hazardWarning) {
   let risk = 1;
   if (hazardWarning) {
-    if (hazardWarning.inside) risk += 2;
-    else if (hazardWarning.distance <= 180) risk += 1;
+    if (hazardWarning.inside && hazardWarning.kind.hullPerSecond > 0) risk += 2;
+    else if (hazardWarning.inside) risk += 1;
+    else if (hazardWarning.distance <= 40) risk += 1;
   }
   if (exp.unbanked >= RISK_EXPOSURE_UNBANKED) risk += 1;
   return Math.min(4, risk);
