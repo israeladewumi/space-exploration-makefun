@@ -8,47 +8,20 @@ function storage() {
   try {
     if (typeof localStorage === 'undefined') return null;
     return localStorage;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export function saveExpedition(exp) {
   const store = storage();
   if (!store) return false;
   const data = {
-    seed: exp.seed,
-    sol: exp.sol,
-    scansCastTotal: exp.scansCastTotal,
-    banked: exp.banked,
-    unbanked: exp.unbanked,
-    ship: {
-      x: exp.ship.x,
-      y: exp.ship.y,
-      starlight: exp.ship.starlight,
-      hull: exp.ship.hull,
-    },
-    counters: exp.counters,
-    ownedRelics: Array.from(exp.ownedRelics),
-    log: exp.log.slice(-12),
-    systems: exp.chart.systems.map((system) => ({
-      revealed: system.revealed,
-      charted: system.charted,
-      siteUsed: system.siteUsed,
-      relicTaken: system.relicTaken,
-    })),
-    hazards: exp.hazards.map((zone) => ({
-      revealed: zone.revealed,
-      weathered: zone.weathered,
-      lureSprung: zone.lureSprung,
-    })),
+    seed: exp.seed, sol: exp.sol, scansCastTotal: exp.scansCastTotal, banked: exp.banked, unbanked: exp.unbanked,
+    ship: { x: exp.ship.x, y: exp.ship.y, starlight: exp.ship.starlight, hull: exp.ship.hull },
+    counters: exp.counters, ownedRelics: Array.from(exp.ownedRelics), log: exp.log.slice(-12),
+    systems: exp.chart.systems.map((system) => ({ revealed: system.revealed, charted: system.charted, siteUsed: system.siteUsed, relicTaken: system.relicTaken })),
+    hazards: exp.hazards.map((zone) => ({ revealed: zone.revealed, weathered: zone.weathered, lureSprung: zone.lureSprung })),
   };
-  try {
-    store.setItem(EXPEDITION_KEY, JSON.stringify(data));
-    return true;
-  } catch {
-    return false;
-  }
+  try { store.setItem(EXPEDITION_KEY, JSON.stringify(data)); return true; } catch { return false; }
 }
 
 export function loadExpedition() {
@@ -56,41 +29,24 @@ export function loadExpedition() {
   if (!store) return null;
   try {
     const raw = store.getItem(EXPEDITION_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
 }
 
 export function clearExpedition() {
   const store = storage();
   if (!store) return;
-  try {
-    store.removeItem(EXPEDITION_KEY);
-  } catch {
-    // A storage failure only loses the resume point, never the run.
-  }
+  try { store.removeItem(EXPEDITION_KEY); } catch { /* A storage failure only loses the resume point, never the run. */ }
 }
 
 export function defaultMetaProgress() {
-  return {
-    bestScore: 0,
-    expeditionsCompleted: 0,
-    metKinds: [],
-    bestMedals: 0,
-  };
+  return { bestScore: 0, expeditionsCompleted: 0, metKinds: [], bestMedals: 0 };
 }
 
 export function saveMetaProgress(meta) {
   const store = storage();
   if (!store) return false;
-  try {
-    store.setItem(META_KEY, JSON.stringify(meta));
-    return true;
-  } catch {
-    return false;
-  }
+  try { store.setItem(META_KEY, JSON.stringify(meta)); return true; } catch { return false; }
 }
 
 export function loadMetaProgress() {
@@ -101,12 +57,8 @@ export function loadMetaProgress() {
     if (!raw) return defaultMetaProgress();
     const parsed = JSON.parse(raw);
     return {
-      bestScore: parsed.bestScore || 0,
-      expeditionsCompleted: parsed.expeditionsCompleted || 0,
-      metKinds: Array.isArray(parsed.metKinds) ? parsed.metKinds : [],
-      bestMedals: parsed.bestMedals || 0,
+      bestScore: parsed.bestScore || 0, expeditionsCompleted: parsed.expeditionsCompleted || 0,
+      metKinds: Array.isArray(parsed.metKinds) ? parsed.metKinds : [], bestMedals: parsed.bestMedals || 0,
     };
-  } catch {
-    return defaultMetaProgress();
-  }
+  } catch { return defaultMetaProgress(); }
 }
