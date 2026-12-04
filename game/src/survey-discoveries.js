@@ -49,8 +49,7 @@ export function resolveSiteOutcome(e,sys,random){
 }
 export function completeSurvey(e,sys,random){
   sys.charted=true;
-  const firstInSector=e.chart.systems.every(other=>other.sector!==sys.sector||other.id===sys.id||!other.charted);
-  const relicId=rollRelicFind(e,sys);
+  const firstInSector=e.chart.systems.every(other=>other.sector!==sys.sector||other.id===sys.id||!other.charted),relicId=rollRelicFind(e,sys);
   if(relicId!==null)sys.relicTaken=true;
   const siteOutcome=resolveSiteOutcome(e,sys,random),fragment=chartFragmentFor(e,sys,random);
   e.survey=null;

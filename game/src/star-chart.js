@@ -82,6 +82,17 @@ function assignKinds(systems,random){
     sys.kindId=cands[weightedPick(cands,random)].kindId;
     usedKinds.add(sys.kindId);
   }
+  // Coverage repair: the chart must show at least 55 of the 60 kinds.
+  const counts=new Map();
+  for(const sys of systems)counts.set(sys.kindId,(counts.get(sys.kindId)||0)+1);
+  const unused=[];
+  for(let kindId=0;kindId<WORLD_KIND_COUNT;kindId++)if(!usedKinds.has(kindId))unused.push(kindId);
+  for(const donor of systems){
+    if(usedKinds.size>=55||unused.length===0)break;
+    if(counts.get(donor.kindId)<=2)continue;
+    counts.set(donor.kindId,counts.get(donor.kindId)-1);
+    donor.kindId=unused.pop();usedKinds.add(donor.kindId);
+  }
 }
 function assignNames(systems,random){
   const shuffled=random.shuffle(Array.from({length:NAME_COUNT},(_,combo)=>combo));
@@ -92,8 +103,7 @@ function assignSites(systems,random){
     const free=systems.filter(sys=>sys.sector===sector&&!sys.siteId);
     if(free.length===0)return null;
     const target=free[random.int(0,free.length-1)];
-    target.siteId=siteId;
-    return target;
+    target.siteId=siteId;return target;
   };
   const extras=['derelict-hulk','pilgrim-shrine','wreck-field','signal-buoy','comet-rendezvous','rogue-moon','ancient-gate'];
   for(let sector=0;sector<SECTOR_COUNT;sector++){
@@ -128,8 +138,7 @@ export function generateStarChart(seed,random){
   for(const sys of systems)sys.artSeed=worldKindArtSeed(sys.kindId,sys.id);
   linkNeighbours(systems);
   const home=assignSites(systems,random.fork('sites'));
-  assignRelics(systems,random.fork('relics'));
-  home.revealed=true;
+  assignRelics(systems,random.fork('relics'));home.revealed=true;
   return{seed,systems,homeSystemId:home.id,sectors:Array.from({length:SECTOR_COUNT},(_,index)=>({index,rect:sectorRect(index),name:sectorName(index)}))};
 }
 export function sectorOfPoint(x,y){

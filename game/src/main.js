@@ -89,7 +89,6 @@ function applySurveyOutcome(e,outcome){
   c.sets=completedSets(e.owned).length;
   const bonusValue=outcome.siteOutcome&&outcome.siteOutcome.bonusValue?outcome.siteOutcome.bonusValue:0;
   const scored=scoreDiscovery({system:sys,relicId:outcome.relicId,setCompleted,firstInSector:outcome.firstInSector,bonusValue,risk:riskTierFor(e,sys,hazardWarningFor(e))});
-  scored.systemId=sys.id;
   e.unbanked+=scored.total;e.lastScore=scored;c.charted++;c.surveys++;
   e.met.add(sys.kindId);e.lastSurveyed=sys;e.surveySys=sys;
   if(ri){
@@ -138,8 +137,7 @@ function driftCanReachRefuel(e){
       else if(z.kindId==='hull-leeches'){const k=Math.max(0,1-dt*0.85);vx*=k;vy*=k;}
     }
     x+=vx*dt;y+=vy*dt;
-    if(x<24||x>4376)vx=0;
-    if(y<24||y>1776)vy=0;
+    if(x<24||x>4376)vx=0;if(y<24||y>1776)vy=0;
     x=Math.max(24,Math.min(4376,x));y=Math.max(24,Math.min(1776,y));
     if(Math.hypot(vx,vy)<30){vx*=Math.max(0,1-dt*0.9);vy*=Math.max(0,1-dt*0.9);}
     const refuel=nearestSystem(e.chart,x,y,isRefuelSite);
@@ -167,8 +165,7 @@ export function tickExpedition(e,dt,controls){
       playBlip(e,880,0.12);
     }
   }
-  updateScanPulse(e,dt);
-  const tx=input.thrustX||0,ty=input.thrustY||0;
+  updateScanPulse(e,dt);const tx=input.thrustX||0,ty=input.thrustY||0;
   if(input.brake)brakeToHold(s,dt);
   else if(tx!==0||ty!==0)applyThrust(s,tx,ty,dt,{boost:input.boost,burnFactor:e.bonuses.thrustBurnFactor});
   else{s.thrusting=false;s.braking=false;}
@@ -180,8 +177,7 @@ export function tickExpedition(e,dt,controls){
   const obs=nearShip(e,sys=>sys.siteId==='observatory'&&sys.charted);
   if(obs&&D(obs,s)<=DOCK_RANGE){if(e.dockedAt!==obs.id||e.unbanked>0||s.starlight<STARLIGHT_CAP||s.hull<HULL_MAX){dockAtObservatory(e,obs,false);playBlip(e,660,0.15);}}
   else e.dockedAt=null;
-  if(s.starlight<100)e.lowFuel=true;
-  if(e.lowFuel&&s.starlight>=100){c.closeCalls++;e.lowFuel=false;}
+  if(s.starlight<100)e.lowFuel=true;if(e.lowFuel&&s.starlight>=100){c.closeCalls++;e.lowFuel=false;}
   e.zeroTime=s.starlight<=0?e.zeroTime+dt:0;const target=surveyTargetFor(e);
   if(input.surveyHeld&&target){
     e.surveySys=target;
@@ -206,8 +202,6 @@ export function drawFrame(ctx,e){
     drawSurveyCloseUp(ctx,e,region);
     drawLiveChartInset(ctx,e,region.x+region.w-376,region.y+12,360,220);
     drawNextUpgradePanel(ctx,e,region.x+region.w-376,region.y+244,360);
-    const surveySys=e.surveySys||e.lastSurveyed;
-    if(surveySys&&e.lastScore&&e.lastScore.systemId===surveySys.id){ctx.font='700 22px system-ui, sans-serif';ctx.fillStyle='#2e2620';ctx.textAlign='left';ctx.fillText(e.lastScore.mathText,region.x+region.w-376,region.y+342);}
   }else{
     e.camera=drawStarChart(ctx,e,region);drawScanChip(ctx,e,region);
     if(e.routeCmp){drawRoutePanel(ctx,e,region.x+region.w-452,region.y+12,436);drawNextUpgradePanel(ctx,e,region.x+region.w-452,region.y+188,436);}
@@ -265,8 +259,7 @@ export function routeWaypoints(e,x,y){
   // Direct flight is the norm; only the meridian endgame avoids observatories.
   if(!e.avoidObs)return[{x,y}];
   const zones=SYS(e).filter(sys=>sys.siteId==='observatory'&&sys.charted);
-  const from={x:e.ship.x,y:e.ship.y},to={x,y};
-  const dx=to.x-from.x,dy=to.y-from.y,lenSq=dx*dx+dy*dy;
+  const from={x:e.ship.x,y:e.ship.y},to={x,y},dx=to.x-from.x,dy=to.y-from.y,lenSq=dx*dx+dy*dy;
   if(lenSq===0)return[to];
   for(const z of zones){
     const t=Math.max(0,Math.min(1,((z.x-from.x)*dx+(z.y-from.y)*dy)/lenSq));
@@ -501,8 +494,7 @@ function handleLiveKeys(e,input){
 function boot(){
   const canvas=document.getElementById('orrery-chart'),ctx=canvas.getContext('2d');
   const params=new URLSearchParams(window.location.search);
-  const seed=params.has('seed')?Number(params.get('seed')):DEFAULT_SEED;
-  const shot=params.get('shot');
+  const seed=params.has('seed')?Number(params.get('seed')):DEFAULT_SEED,shot=params.get('shot');
   if(shot){runShotScene(shot,seed,ctx);return;}
   if(params.get('autopilot')){const outcome=runAutopilot(seed);drawFrame(ctx,outcome.exp);window.__autopilotResults=outcome.results;markShotReady();return;}
   const save=loadExpedition();
@@ -545,7 +537,6 @@ export function runShotScene(scene,seed,ctx){
   const e=scene==='survey'?stageSurveyCloseUp(seed):scene==='atlas'?stageAtlas(seed):scene==='meridian'?stageMeridianEndgame(seed):stageCoverScan(seed);
   drawFrame(ctx,e);
   window.__stagingTrace=readCounters(e);
-  console.log('STAGING '+scene+' seed '+seed+' '+JSON.stringify(window.__stagingTrace));
   const finish=()=>{drawFrame(ctx,e);requestAnimationFrame(()=>{drawFrame(ctx,e);markShotReady();});};
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(finish);
   else finish();

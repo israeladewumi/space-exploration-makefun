@@ -98,8 +98,9 @@ function stageCoverExpedition(seed){
     if(s.hull<75||e.unbanked>420000)dockNow(e);
     const pool=SYS(e).filter(sys=>!sys.charted&&sys.siteId!=='observatory'&&!avoidSet(e).has(sys.id)&&(sys.sector<2||chartedIn(e,sys.sector)<8));
     const ordinary=pool.filter(sys=>sys.relicId===null);
+    const metFirst=e.met.size>=44?0:1;
     let cands=(ordinary.length>0?ordinary:pool.filter(sys=>c.relics<33))
-      .sort((a,b)=>(e.met.has(a.kindId)?1:0)-(e.met.has(b.kindId)?1:0)||(a.relicId===null?0:1)-(b.relicId===null?0:1)||a.sector-b.sector);
+      .sort((a,b)=>(e.met.has(a.kindId)?metFirst:1-metFirst)-(e.met.has(b.kindId)?metFirst:1-metFirst)||(a.relicId===null?0:1)-(b.relicId===null?0:1)||a.sector-b.sector);
     if(cands.length===0){
       dockNow(e);
       cands=SYS(e).filter(sys=>!sys.charted&&sys.relicId===null).sort((a,b)=>a.sector-b.sector);
@@ -125,13 +126,11 @@ function stageCoverExpedition(seed){
   };
   guard=0;
   while((e.unbanked<200000||e.unbanked>500000)&&guard<3){
-    guard++;
-    if(e.unbanked>500000)dockNow(e);
+    guard++;if(e.unbanked>500000)dockNow(e);
     if(!rebuildSurvey())break;
   }
   if(e.unbanked<200000)surveyOrdinary(e,false);
-  scanBurn(e,1950,16);
-  return e;
+  scanBurn(e,1950,16);return e;
 }
 export function stageCoverScan(seed){
   const e=stageCoverExpedition(seed);
@@ -220,8 +219,7 @@ export function stageMeridianEndgame(seed){
   if(s.hull>80)weatherHull(e,74);
   guard=0;
   while(e.sol<92&&s.starlight>700&&guard<24&&!e.endState){
-    guard++;
-    scanNow(e);
+    guard++;scanNow(e);
     if(guard%3===0){
       const leftNow=uncharted(e);
       if(leftNow.length>0)plotCourseTo(e,leftNow[leftNow.length-1].id);

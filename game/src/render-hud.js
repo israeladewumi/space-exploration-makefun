@@ -57,8 +57,7 @@ function drawDiscoveryLog(ctx,e){
   txt(ctx,'EXPEDITION RANK',x+16,y+330,fontFor(20,1,1),INK,'left');
   RANKS.forEach((rd,index)=>{
     const rowY=y+352+index*17,font=fontFor(14,index===rank.index?1:0,1),fill=index===rank.index?RED_INK:INK_SOFT;
-    txt(ctx,(index===rank.index?'▸ ':'  ')+rd.name,x+18,rowY,font,fill,'left');
-    txt(ctx,F(rd.need),x+w-16,rowY,font,fill,'right');
+    txt(ctx,(index===rank.index?'▸ ':'  ')+rd.name,x+18,rowY,font,fill,'left');txt(ctx,F(rd.need),x+w-16,rowY,font,fill,'right');
   });
   ctx.restore();
 }
@@ -74,8 +73,7 @@ export function drawDiscoveryBurst(ctx,e,region){
 export function drawScanChip(ctx,e,region){
   if(!e.scan||!e.scan.active||!e.camera)return;
   const camera=e.camera,shipX=camera.viewX+(e.scan.cx-camera.x)+camera.viewW/2,shipY=camera.viewY+(e.scan.cy-camera.y)+camera.viewH/2;
-  const ringRadius=e.scan.radius*(1-Math.pow(1-Math.min(1,e.scan.t/1.2),2));
-  const chipX=Math.max(region.x+8,Math.min(region.x+region.w-336,shipX+ringRadius*0.55)),chipY=Math.max(region.y+14,shipY-ringRadius*0.62);
+  const ringRadius=e.scan.radius*(1-Math.pow(1-Math.min(1,e.scan.t/1.2),2)),chipX=Math.max(region.x+8,Math.min(region.x+region.w-336,shipX+ringRadius*0.55)),chipY=Math.max(region.y+14,shipY-ringRadius*0.62);
   let inRange=0;
   for(const sys of e.chart.systems)if(Math.hypot(sys.x-e.scan.cx,sys.y-e.scan.cy)<=e.scan.radius)inRange++;
   const label=e.scan.revealedCount>0?e.scan.revealedCount+' SYSTEMS REVEALED · −'+e.scan.cost+' STARLIGHT':inRange+' IN RANGE · −'+e.scan.cost+' STARLIGHT';

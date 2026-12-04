@@ -91,10 +91,8 @@ export function drawWorldAtlas(ctx,e,r){
     fitText(ctx,kind.label,cx,cy+24,cellW-4,'center');
   }
   const ladderY=gridY+5*cellH+6;
-  drawNextUpgradePanel(ctx,e,r.x+12,ladderY,360);
-  drawRelicSets(ctx,e,r.x+12,ladderY+72,360);
-  drawRankLadder(ctx,e,r.x+384,ladderY,r.w-396,26);
-  drawMedalWall(ctx,e,r.x+384,ladderY+34,r.w-396);
+  drawNextUpgradePanel(ctx,e,r.x+12,ladderY,360);drawRelicSets(ctx,e,r.x+12,ladderY+72,360);
+  drawRankLadder(ctx,e,r.x+384,ladderY,r.w-396,26);drawMedalWall(ctx,e,r.x+384,ladderY+34,r.w-396);
   ctx.restore();
 }
 export function drawRelicSets(ctx,e,x,y,w){

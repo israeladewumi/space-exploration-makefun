@@ -115,8 +115,7 @@ function drawSiteMarker(ctx,x,y,siteId,scale){
 
 function drawHazardZone(ctx,zone,sx,sy,scale,minLabelY,showLabel){
   const kind=hazardKindById(zone.kindId),radius=zone.radius*scale;
-  ctx.save();ctx.beginPath();ctx.arc(sx,sy,radius,0,TAU);
-  ctx.fillStyle=kind.colour+'2e';ctx.fill();
+  ctx.save();ctx.beginPath();ctx.arc(sx,sy,radius,0,TAU);ctx.fillStyle=kind.colour+'2e';ctx.fill();
   ctx.strokeStyle=RED_INK;ctx.lineWidth=2.4;ctx.setLineDash([10,7]);ctx.stroke();ctx.setLineDash([]);
   const labelY=sy-radius*0.55;
   if(showLabel!==false)text(ctx,kind.name.toUpperCase(),sx,minLabelY&&labelY<minLabelY?sy+radius*0.62:labelY,fontFor(Math.max(13,17*scale),1,1),RED_INK,'center');
@@ -210,8 +209,7 @@ export function drawStarChart(ctx,e,r){
   drawOrreryShip(ctx,sp.x,sp.y,e.ship.heading,1.65,e.ship.plume,e.ship.trail.map(p=>W(p.x,p.y)),e.time);
   const speed=Math.hypot(e.ship.vx,e.ship.vy);
   if(speed>12){
-    const vectorLength=Math.min(120,speed*0.55),angle=Math.atan2(e.ship.vy,e.ship.vx);
-    const tipX=sp.x+Math.cos(angle)*vectorLength,tipY=sp.y+Math.sin(angle)*vectorLength;
+    const vectorLength=Math.min(120,speed*0.55),angle=Math.atan2(e.ship.vy,e.ship.vx),tipX=sp.x+Math.cos(angle)*vectorLength,tipY=sp.y+Math.sin(angle)*vectorLength;
     ctx.save();ctx.strokeStyle=RED_INK;ctx.lineWidth=3;
     path(ctx,[[sp.x,sp.y],[tipX,tipY]],false);ctx.stroke();
     for(const off of[-0.42,0.42]){path(ctx,[[tipX,tipY],[tipX-Math.cos(angle+off)*13,tipY-Math.sin(angle+off)*13]],false);ctx.stroke();}

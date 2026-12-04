@@ -47,8 +47,7 @@ export function placeHazardZones(chart,random){
   };
   const pushZone=(id,kindId,sector,spot)=>zones.push({id,kindId,sector,x:spot.x,y:spot.y,radius:spot.radius,revealed:false,weathered:false,sprung:false});
   for(let i=0;i<zoneCount;i++){
-    const sector=Math.min(SECTOR_COUNT-1,Math.floor(Math.pow(random.next(),0.62)*SECTOR_COUNT));
-    const kind=HAZARD_KINDS[random.int(0,HAZARD_COUNT-1)];
+    const sector=Math.min(SECTOR_COUNT-1,Math.floor(Math.pow(random.next(),0.62)*SECTOR_COUNT)),kind=HAZARD_KINDS[random.int(0,HAZARD_COUNT-1)];
     pushZone(i,kind.id,sector,findFairSpot(sectorRect(sector),random.range(170,265),kind.id));
   }
   pushZone(zoneCount,'ion-storm',5,findFairSpot(sectorRect(5),290,'ion-storm'));
