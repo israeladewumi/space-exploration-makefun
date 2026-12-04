@@ -1,60 +1,46 @@
-// The scan pulse: starlight spent up front, a brass ring expanding to the
-// scan radius, systems revealed as the front passes them. Dark nebulae
-// swallow the pulse inside their zones, so some chart must be flown to.
-import { SCAN_COOLDOWN_SECONDS, SCAN_RING_SECONDS } from './config.js';
+// The scan pulse: starlight up front, a brass ring reveals systems as the front passes; nebulae swallow it.
+import { SCAN_COOLDOWN, SCAN_RING } from './config.js';
 
-export function scanStarlightCost(exp) { return exp.bonuses.scanCost; }
-
-export function scanRadiusFor(exp) { return exp.bonuses.scanRadius; }
-
-export function pointInsideZones(x, y, zones) {
-  for (const zone of zones) {
-    const dx = x - zone.x, dy = y - zone.y;
-    if (dx * dx + dy * dy <= zone.radius * zone.radius) return zone;
-  }
+export function scanStarlightCost(e){return e.bonuses.scanCost;}
+export function scanRadiusFor(e){return e.bonuses.scanRadius;}
+export function pointInsideZones(x,y,zones){
+  for(const zone of zones){const dx=x-zone.x,dy=y-zone.y;if(dx*dx+dy*dy<=zone.radius*zone.radius)return zone;}
   return null;
 }
-
-export function revealWithinRadius(chart, x, y, radius, blindZones) {
-  const revealedIds = [];
-  const originZone = pointInsideZones(x, y, blindZones);
-  for (const system of chart.systems) {
-    if (Math.hypot(system.x - x, system.y - y) > radius) continue;
-    const systemZone = pointInsideZones(system.x, system.y, blindZones);
-    if (systemZone && originZone !== systemZone) continue;
-    if (!system.revealed) revealedIds.push(system.id);
+export function revealWithinRadius(chart,x,y,radius,blindZones){
+  const ids=[],origin=pointInsideZones(x,y,blindZones);
+  for(const sys of chart.systems){
+    if(Math.hypot(sys.x-x,sys.y-y)>radius)continue;
+    const sysZone=pointInsideZones(sys.x,sys.y,blindZones);
+    if(sysZone&&origin!==sysZone)continue;
+    if(!sys.revealed)ids.push(sys.id);
   }
-  return revealedIds;
+  return ids;
 }
-
-export function castScanPulse(exp, blindZones) {
-  const cost = scanStarlightCost(exp);
-  if (exp.ship.starlight < cost) return { cast: false, reason: 'starlight', cost, revealedIds: [], revealedCount: 0 };
-  if (exp.scanCooldown > 0) return { cast: false, reason: 'cooldown', cost, revealedIds: [], revealedCount: 0 };
-  exp.ship.starlight -= cost;
-  const radius = scanRadiusFor(exp);
-  const revealedIds = revealWithinRadius(exp.chart, exp.ship.x, exp.ship.y, radius, blindZones);
-  for (const id of revealedIds) exp.chart.systems[id].revealed = true;
-  exp.scan = { active: true, t: 0, cx: exp.ship.x, cy: exp.ship.y, radius, cost, revealedIds, revealedCount: revealedIds.length, pingedIds: [] };
-  exp.scanCooldown = SCAN_COOLDOWN_SECONDS;
-  return { cast: true, cost, revealedIds, revealedCount: revealedIds.length, radius };
+export function castScanPulse(e,blindZones){
+  const cost=scanStarlightCost(e);
+  if(e.ship.starlight<cost||e.cooldown>0)return{cast:false,cost,ids:[],revealedCount:0};
+  e.ship.starlight-=cost;
+  const radius=scanRadiusFor(e),ids=revealWithinRadius(e.chart,e.ship.x,e.ship.y,radius,blindZones);
+  for(const id of ids)e.chart.systems[id].revealed=true;
+  e.scan={active:true,t:0,cx:e.ship.x,cy:e.ship.y,radius,cost,ids,revealedCount:ids.length,pinged:[]};
+  e.cooldown=SCAN_COOLDOWN;
+  return{cast:true,cost,ids,revealedCount:ids.length,radius};
 }
-
-export function scanRingRadiusAt(scan) {
-  if (!scan || !scan.active) return 0;
-  const fraction = Math.min(1, scan.t / SCAN_RING_SECONDS);
-  return scan.radius * (1 - Math.pow(1 - fraction, 2));
+export function scanRingRadiusAt(scan){
+  if(!scan||!scan.active)return 0;
+  const f=Math.min(1,scan.t/SCAN_RING);
+  return scan.radius*(1-Math.pow(1-f,2));
 }
-
-export function updateScanPulse(exp, dt) {
-  if (exp.scanCooldown > 0) exp.scanCooldown = Math.max(0, exp.scanCooldown - dt);
-  if (!exp.scan || !exp.scan.active) return;
-  exp.scan.t += dt;
-  const front = scanRingRadiusAt(exp.scan);
-  for (const id of exp.scan.revealedIds) {
-    if (exp.scan.pingedIds.includes(id)) continue;
-    const system = exp.chart.systems[id];
-    if (Math.hypot(system.x - exp.scan.cx, system.y - exp.scan.cy) <= front) exp.scan.pingedIds.push(id);
+export function updateScanPulse(e,dt){
+  if(e.cooldown>0)e.cooldown=Math.max(0,e.cooldown-dt);
+  if(!e.scan||!e.scan.active)return;
+  e.scan.t+=dt;
+  const front=scanRingRadiusAt(e.scan);
+  for(const id of e.scan.ids){
+    if(e.scan.pinged.includes(id))continue;
+    const sys=e.chart.systems[id];
+    if(Math.hypot(sys.x-e.scan.cx,sys.y-e.scan.cy)<=front)e.scan.pinged.push(id);
   }
-  if (exp.scan.t >= SCAN_RING_SECONDS + 0.9) exp.scan.active = false;
+  if(e.scan.t>=SCAN_RING+0.9)e.scan.active=false;
 }

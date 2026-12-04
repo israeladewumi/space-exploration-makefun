@@ -1,63 +1,39 @@
-// Scoring: every discovery is VALUE x DEPTH x RISK, shown live in the math
-// line. Points stay unbanked — at risk — until the ship docks at an
-// observatory; stranding or wrecking loses the unbanked pile.
-import { FIRST_IN_SECTOR_VALUE, GRAND_ORRERY_BONUS, KIND_VALUE_BASE, KIND_VALUE_PER_TYPE_RARITY, KIND_VALUE_PER_VARIANT_RARITY, RELIC_FIND_VALUE, RISK_EXPOSURE_UNBANKED, SECTOR_COMPLETE_BONUS_PER_SECTOR, SET_COMPLETE_VALUE, STRANDING_BANKED_LOSS_MINIMUM, STRANDING_BANKED_LOSS_RATE, WRECK_BANKED_LOSS_RATE } from './config.js';
+// Scoring: VALUE x DEPTH x RISK, unbanked until an observatory banks it; rescue burns banked points.
+import { FIRST_VALUE, KIND_VALUE_BASE, KIND_VALUE_TYPE, KIND_VALUE_VARIANT, RELIC_VALUE, RISK_AT, SET_VALUE, STRAND_LOSS_MIN, STRAND_LOSS_RATE, WRECK_LOSS_RATE } from './config.js';
 import { kindValueBase } from './world-kinds.js';
 
-export function depthTierFor(system) { return system.sector + 1; }
-
-export function riskTierFor(exp, system, hazardWarning) {
-  let risk = 1;
-  if (hazardWarning) {
-    if (hazardWarning.inside && hazardWarning.kind.hullPerSecond > 0) risk += 2;
-    else if (hazardWarning.inside) risk += 1;
-    else if (hazardWarning.distance <= 40) risk += 1;
+export function riskTierFor(e,sys,hazardWarning){
+  let risk=1;
+  if(hazardWarning){
+    if(hazardWarning.inside&&hazardWarning.kind.hullRate>0)risk+=2;
+    else if(hazardWarning.inside||hazardWarning.distance<=40)risk+=1;
   }
-  if (exp.unbanked >= RISK_EXPOSURE_UNBANKED) risk += 1;
-  return Math.min(4, risk);
+  if(e.unbanked>=RISK_AT)risk+=1;
+  return Math.min(4,risk);
 }
-
-export function discoveryValue(input) {
-  let value = kindValueBase(input.system.kindId, KIND_VALUE_BASE, KIND_VALUE_PER_TYPE_RARITY, KIND_VALUE_PER_VARIANT_RARITY);
-  if (input.bonusValue) value += input.bonusValue;
-  if (input.relicId !== null && input.relicId !== undefined) value += RELIC_FIND_VALUE;
-  if (input.setCompleted) value += SET_COMPLETE_VALUE;
-  if (input.firstInSector) value += FIRST_IN_SECTOR_VALUE;
+export function discoveryValue(input){
+  let value=kindValueBase(input.system.kindId,KIND_VALUE_BASE,KIND_VALUE_TYPE,KIND_VALUE_VARIANT);
+  if(input.bonusValue)value+=input.bonusValue;
+  if(input.relicId!==null&&input.relicId!==undefined)value+=RELIC_VALUE;
+  if(input.setCompleted)value+=SET_VALUE;
+  if(input.firstInSector)value+=FIRST_VALUE;
   return value;
 }
-
-export function scoreDiscovery(input) {
-  const value = discoveryValue(input), depth = depthTierFor(input.system), risk = input.risk;
-  return { value, depth, risk, total: value * depth * risk, mathText: formatScoreNumber(value) + ' × DEPTH ' + depth + ' × RISK ' + risk + ' = ' + formatScoreNumber(value * depth * risk) };
+export function scoreDiscovery(input){
+  const value=discoveryValue(input),depth=input.system.sector+1,risk=input.risk;
+  return{value,depth,risk,total:value*depth*risk,mathText:formatScoreNumber(value)+' × DEPTH '+depth+' × RISK '+risk+' = '+formatScoreNumber(value*depth*risk)};
 }
-
-export function sectorCompletionBonus(sectorIndex) {
-  return SECTOR_COMPLETE_BONUS_PER_SECTOR * (sectorIndex + 1);
+export function bankPointsAtObservatory(e){
+  const now=e.unbanked;
+  e.banked+=now;e.unbanked=0;
+  e.counters.bankedPts+=now;e.counters.banks++;
 }
-
-export function grandOrreryBonus() { return GRAND_ORRERY_BONUS; }
-
-export function bankPointsAtObservatory(exp) {
-  const bankedNow = exp.unbanked;
-  exp.banked += bankedNow; exp.unbanked = 0;
-  exp.counters.pointsBanked += bankedNow; exp.counters.observatoryBanks++;
-  return bankedNow;
+export function applyRescue(e,wrecked){
+  const loss=Math.min(e.banked,wrecked?Math.round(e.banked*WRECK_LOSS_RATE):Math.max(STRAND_LOSS_MIN,Math.round(e.banked*STRAND_LOSS_RATE)));
+  e.banked-=loss;e.unbanked=0;
+  return{loss};
 }
-
-export function strandingLoss(exp, wrecked) {
-  if (wrecked) return Math.round(exp.banked * WRECK_BANKED_LOSS_RATE);
-  return Math.max(STRANDING_BANKED_LOSS_MINIMUM, Math.round(exp.banked * STRANDING_BANKED_LOSS_RATE));
-}
-
-export function applyRescue(exp, wrecked) {
-  const loss = Math.min(exp.banked, strandingLoss(exp, wrecked));
-  exp.banked -= loss;
-  const lostUnbanked = exp.unbanked;
-  exp.unbanked = 0;
-  return { loss, lostUnbanked };
-}
-
-export function formatScoreNumber(value) {
-  const rounded = Math.round(value);
-  return (rounded < 0 ? '-' : '') + String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+export function formatScoreNumber(value){
+  const rounded=Math.round(value);
+  return(rounded<0?'-':'')+String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g,',');
 }

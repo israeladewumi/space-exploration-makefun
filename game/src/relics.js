@@ -1,51 +1,38 @@
-// Relics: 48 pieces in 6 sets of 8, scattered by the chart generator with
-// a bias to the deep sectors. Completing a set bolts one named bonus onto
-// the ship, so every find bends the next route decision.
-import { RELIC_SET_COUNT, RELICS_PER_SET } from './config.js';
+// Relics: 48 pieces, 6 sets of 8; completing a set bolts a named bonus onto the ship.
+import { RELIC_SET_COUNT, SET_SIZE } from './config.js';
 
-export const RELIC_SETS = [
-  { name: 'Meridian Rings', bonusName: 'Thrifty Pulse', bonusText: 'scans cost 60 starlight', pieces: ['Ring of First Light', 'Ring of the Low Gate', 'Ring of Quiet Hours', 'Ring of the Surveyor', 'Ring of Returning', 'Ring of the Deep Watch', 'Ring of Embers', 'Ring of the Meridian'] },
-  { name: 'Chart Leaves', bonusName: 'Wide Ring', bonusText: 'scan radius 680 px', pieces: ['Leaf of the Home Reach', 'Leaf of Soundings', 'Leaf of the Lantern Deep', 'Leaf of Crossings', 'Leaf of the Stillwater', 'Leaf of High Hollow', 'Leaf of the Far Verge', 'Leaf of Last Light'] },
-  { name: 'Keel Plates', bonusName: 'Brass Plating', bonusText: 'hazard hull damage cut to 60%', pieces: ['Plate of the Bow', 'Plate of the Keel', 'Plate of the Stern', 'Plate of the Vanes', 'Plate of the Sphere', 'Plate of the Ring', 'Plate of the Lantern', 'Plate of the Heart'] },
-  { name: 'Survey Lenses', bonusName: 'Quick Glass', bonusText: 'surveys take 65% of the time', pieces: ['Lens of Dawn', 'Lens of the Verge', 'Lens of Deep Water', 'Lens of the Ember', 'Lens of the Hollow', 'Lens of the Crown', 'Lens of the Watch', 'Lens of the Zenith'] },
-  { name: 'Vane Feathers', bonusName: 'Light Vanes', bonusText: 'thrust burns 25% less starlight', pieces: ['Feather of the Trade Wind', 'Feather of the Crossing', 'Feather of the Long Drift', 'Feather of the Slipstream', 'Feather of the Gale', 'Feather of the Calm', 'Feather of the Ascent', 'Feather of the Homeward'] },
-  { name: 'Reserve Bells', bonusName: 'Early Bell', bonusText: 'reserve warnings from 450 starlight', pieces: ['Bell of the First Watch', 'Bell of the Stores', 'Bell of the Crossing', 'Bell of the Deep', 'Bell of the Return', 'Bell of the Lantern', 'Bell of the Meridian', 'Bell of Last Light'] },
+export const RELIC_SETS=[
+  {name:'Meridian Rings',bonus:'Thrifty Pulse',detail:'scans cost 60',pieces:['Ring of First Light','Ring of Low Gate','Ring of Quiet Hours','Ring of the Surveyor','Ring of Returning','Ring of Deep Watch','Ring of Embers','Ring of the Meridian']},
+  {name:'Chart Leaves',bonus:'Wide Ring',detail:'scan radius 680 px',pieces:['Leaf of Home Reach','Leaf of Soundings','Leaf of Lantern Deep','Leaf of Crossings','Leaf of Stillwater','Leaf of High Hollow','Leaf of Far Verge','Leaf of Last Light']},
+  {name:'Keel Plates',bonus:'Brass Plating',detail:'hull damage at 60%',pieces:['Plate of the Bow','Plate of the Keel','Plate of the Stern','Plate of the Vanes','Plate of the Sphere','Plate of the Ring','Plate of the Lantern','Plate of the Heart']},
+  {name:'Survey Lenses',bonus:'Quick Glass',detail:'surveys at 65% time',pieces:['Lens of Dawn','Lens of the Verge','Lens of Deep Water','Lens of the Ember','Lens of the Hollow','Lens of the Crown','Lens of the Watch','Lens of the Zenith']},
+  {name:'Vane Feathers',bonus:'Light Vanes',detail:'thrust burns 25% less',pieces:['Feather of Trade Wind','Feather of Crossing','Feather of Long Drift','Feather of Slipstream','Feather of the Gale','Feather of the Calm','Feather of the Ascent','Feather of Homeward']},
+  {name:'Reserve Bells',bonus:'Early Bell',detail:'reserve at 450',pieces:['Bell of First Watch','Bell of the Stores','Bell of Crossing','Bell of the Deep','Bell of the Return','Bell of the Lantern','Bell of the Meridian','Bell of Last Light']},
 ];
-
-export function relicById(relicId) {
-  const setId = Math.floor(relicId / RELICS_PER_SET), pieceIndex = relicId % RELICS_PER_SET;
-  const set = RELIC_SETS[setId];
-  return { relicId, setId, pieceIndex, setName: set.name, label: set.pieces[pieceIndex], bonusName: set.bonusName, bonusText: set.bonusText };
+export function relicById(relicId){
+  const setId=Math.floor(relicId/SET_SIZE),piece=relicId%SET_SIZE,set=RELIC_SETS[setId];
+  return{relicId,setId,setName:set.name,label:set.pieces[piece],bonus:set.bonus,detail:set.detail};
 }
-
-export function ownedInSet(ownedRelics, setId) {
-  let count = 0;
-  for (const relicId of ownedRelics) if (Math.floor(relicId / RELICS_PER_SET) === setId) count++;
+export function ownedInSet(owned,setId){
+  let count=0;
+  for(const relicId of owned)if(Math.floor(relicId/SET_SIZE)===setId)count++;
   return count;
 }
-
-export function completedSets(ownedRelics) {
-  const done = [];
-  for (let setId = 0; setId < RELIC_SET_COUNT; setId++) if (ownedInSet(ownedRelics, setId) === RELICS_PER_SET) done.push(setId);
+export function completedSets(owned){
+  const done=[];
+  for(let setId=0;setId<RELIC_SET_COUNT;setId++)if(ownedInSet(owned,setId)===SET_SIZE)done.push(setId);
   return done;
 }
-
-export function setProgressText(ownedRelics, setId) {
-  return ownedInSet(ownedRelics, setId) + '/' + RELICS_PER_SET;
-}
-
-export function nextUpgradeFor(ownedRelics) {
-  let best = null;
-  for (let setId = 0; setId < RELIC_SET_COUNT; setId++) {
-    const owned = ownedInSet(ownedRelics, setId);
-    if (owned >= RELICS_PER_SET) continue;
-    const set = RELIC_SETS[setId];
-    const candidate = {
-      setId, setName: set.name, owned, needed: RELICS_PER_SET - owned, bonusName: set.bonusName, bonusText: set.bonusText,
-      text: 'NEXT UPGRADE — ' + set.name + ' ' + owned + '/' + RELICS_PER_SET + ' → ' + set.bonusName + ', ' + set.bonusText + ' (' + (RELICS_PER_SET - owned) + ' pieces left)',
-    };
-    if (!best || candidate.needed < best.needed) best = candidate;
+export function setProgressText(owned,setId){return ownedInSet(owned,setId)+'/'+SET_SIZE;}
+export function nextUpgradeFor(owned){
+  let best=null;
+  for(let setId=0;setId<RELIC_SET_COUNT;setId++){
+    const have=ownedInSet(owned,setId);
+    if(have>=SET_SIZE)continue;
+    const set=RELIC_SETS[setId];
+    const cand={setId,setName:set.name,owned:have,needed:SET_SIZE-have,bonus:set.bonus,detail:set.detail};
+    if(!best||cand.needed<best.needed)best=cand;
   }
-  if (!best) return { setId: -1, setName: 'Grand Orrery', owned: RELICS_PER_SET, needed: 0, bonusName: 'Grand Orrery', bonusText: 'every set complete', text: 'GRAND ORRERY COMPLETE — every set recovered' };
+  if(!best)return{setId:-1,setName:'Grand Orrery',owned:SET_SIZE,needed:0,bonus:'Grand Orrery',detail:'every set complete'};
   return best;
 }

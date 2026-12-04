@@ -1,64 +1,35 @@
-// Persistence: meta progress (best score, met kinds, expeditions finished)
-// survives across runs, and a normal-play expedition can be resumed.
-// Shot and autopilot modes never read saves; they start from the seed only.
-const EXPEDITION_KEY = 'brass-orrery-expedition';
-const META_KEY = 'brass-orrery-meta';
-
-function storage() {
-  try {
-    if (typeof localStorage === 'undefined') return null;
-    return localStorage;
-  } catch { return null; }
+// Persistence: meta progress and resumable expeditions; shot/autopilot modes never read saves.
+const EXPEDITION_KEY='brass-orrery-expedition',META_KEY='brass-orrery-meta';
+function storage(){try{return typeof localStorage==='undefined'?null:localStorage;}catch{return null;}}
+function readJson(key){
+  const store=storage();
+  if(!store)return null;
+  try{const raw=store.getItem(key);return raw?JSON.parse(raw):null;}catch{return null;}
 }
-
-export function saveExpedition(exp) {
-  const store = storage();
-  if (!store) return false;
-  const data = {
-    seed: exp.seed, sol: exp.sol, scansCastTotal: exp.scansCastTotal, banked: exp.banked, unbanked: exp.unbanked,
-    ship: { x: exp.ship.x, y: exp.ship.y, starlight: exp.ship.starlight, hull: exp.ship.hull },
-    counters: exp.counters, ownedRelics: Array.from(exp.ownedRelics), log: exp.log.slice(-12),
-    systems: exp.chart.systems.map((system) => ({ revealed: system.revealed, charted: system.charted, siteUsed: system.siteUsed, relicTaken: system.relicTaken })),
-    hazards: exp.hazards.map((zone) => ({ revealed: zone.revealed, weathered: zone.weathered, lureSprung: zone.lureSprung })),
-  };
-  try { store.setItem(EXPEDITION_KEY, JSON.stringify(data)); return true; } catch { return false; }
+function writeJson(key,data){
+  const store=storage();
+  if(!store)return false;
+  try{store.setItem(key,JSON.stringify(data));return true;}catch{return false;}
 }
-
-export function loadExpedition() {
-  const store = storage();
-  if (!store) return null;
-  try {
-    const raw = store.getItem(EXPEDITION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
+export function saveExpedition(e){
+  return writeJson(EXPEDITION_KEY,{
+    seed:e.seed,sol:e.sol,scansTotal:e.scansTotal,banked:e.banked,unbanked:e.unbanked,
+    ship:{x:e.ship.x,y:e.ship.y,starlight:e.ship.starlight,hull:e.ship.hull},
+    counters:e.counters,owned:Array.from(e.owned),log:e.log.slice(-12),
+    systems:e.chart.systems.map(sys=>({revealed:sys.revealed,charted:sys.charted,siteUsed:sys.siteUsed,relicTaken:sys.relicTaken})),
+    hazards:e.hazards.map(zone=>({revealed:zone.revealed,weathered:zone.weathered,sprung:zone.sprung})),
+  });
 }
-
-export function clearExpedition() {
-  const store = storage();
-  if (!store) return;
-  try { store.removeItem(EXPEDITION_KEY); } catch { /* A storage failure only loses the resume point, never the run. */ }
+export function loadExpedition(){return readJson(EXPEDITION_KEY);}
+export function clearExpedition(){
+  const store=storage();
+  if(!store)return;
+  try{store.removeItem(EXPEDITION_KEY);}catch{/* resume point only */}
 }
-
-export function defaultMetaProgress() {
-  return { bestScore: 0, expeditionsCompleted: 0, metKinds: [], bestMedals: 0 };
-}
-
-export function saveMetaProgress(meta) {
-  const store = storage();
-  if (!store) return false;
-  try { store.setItem(META_KEY, JSON.stringify(meta)); return true; } catch { return false; }
-}
-
-export function loadMetaProgress() {
-  const store = storage();
-  if (!store) return defaultMetaProgress();
-  try {
-    const raw = store.getItem(META_KEY);
-    if (!raw) return defaultMetaProgress();
-    const parsed = JSON.parse(raw);
-    return {
-      bestScore: parsed.bestScore || 0, expeditionsCompleted: parsed.expeditionsCompleted || 0,
-      metKinds: Array.isArray(parsed.metKinds) ? parsed.metKinds : [], bestMedals: parsed.bestMedals || 0,
-    };
-  } catch { return defaultMetaProgress(); }
+export function defaultMetaProgress(){return{bestScore:0,expeditions:0,met:[],bestMedals:0};}
+export function saveMetaProgress(meta){return writeJson(META_KEY,meta);}
+export function loadMetaProgress(){
+  const parsed=readJson(META_KEY);
+  if(!parsed)return defaultMetaProgress();
+  return{bestScore:parsed.bestScore||0,expeditions:parsed.expeditions||0,met:Array.isArray(parsed.met)?parsed.met:[],bestMedals:parsed.bestMedals||0};
 }
