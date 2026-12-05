@@ -16,7 +16,7 @@ import { drawOrreryAssembly, drawRoutePanel, drawStarMap, drawWorldAtlas } from 
 import { createSeededRandom, deriveSeed } from './rng.js';
 import { aimPointFromMouse, clearClicks, clearPressed, consumePlotClick, consumePressed, createInput, isHeld, readThrustKeys } from './input.js';
 import { clearExpedition, loadExpedition, loadMetaProgress, saveExpedition, saveMetaProgress } from './expedition-save.js';
-import { markShotReady, stageAtlas, stageCoverScan, stageMeridianEndgame, stageSurveyCloseUp } from './shots.js';
+import { markShotReady, stageAtlas, stageCoverMeridian, stageCoverScan, stageMeridianEndgame, stageSurveyCloseUp } from './shots.js';
 
 const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const nearShip=(e,filter)=>nearestSystem(e.chart,e.ship.x,e.ship.y,filter);
@@ -533,7 +533,7 @@ if(typeof document!=='undefined'){
   else boot();
 }
 export function runShotScene(scene,seed,ctx){
-  const e=scene==='survey'?stageSurveyCloseUp(seed):scene==='atlas'?stageAtlas(seed):scene==='meridian'?stageMeridianEndgame(seed):stageCoverScan(seed);
+  const e=scene==='survey'?stageSurveyCloseUp(seed):scene==='atlas'?stageAtlas(seed):scene==='meridian'?stageMeridianEndgame(seed):scene==='cover'?stageCoverMeridian(seed):stageCoverScan(seed);
   drawFrame(ctx,e);
   window.__stagingTrace=readCounters(e);
   const finish=()=>{drawFrame(ctx,e);requestAnimationFrame(()=>{drawFrame(ctx,e);markShotReady();});};

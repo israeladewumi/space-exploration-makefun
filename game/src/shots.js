@@ -1,9 +1,10 @@
 // Staged screenshot scenes: honest scripted play through the game's own functions; counters read, never assigned.
 import { STAR_SYSTEM_COUNT } from './config.js';
 import { nearestSystem } from './star-chart.js';
-import { hazardWarningFor } from './hazards.js';
+import { hazardKindById, hazardWarningFor } from './hazards.js';
 import { compareRoutes, plotCourse } from './route-planner.js';
 import { ownedInSet, relicById } from './relics.js';
+import { discoveryValue } from './score.js';
 import { autopilotStep, dockNow, flyTo, playCasual, refuelNow, scanNow, setScreen, startExpedition, surveyNow, tickExpedition } from './main.js';
 
 const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -243,6 +244,95 @@ export function stageMeridianEndgame(seed){
       if(nearer)thrustToward(e,nearer.x,nearer.y,10,false,null);
     }
   }
+  setScreen(e,'chart');
+  return e;
+}
+function weatherZoneSafely(e,zone){
+  flyTo(e,zone.x,zone.y,{arrive:Math.round(zone.radius*0.5),hullFloor:55});
+  thrustToward(e,zone.x,zone.y,40,false,()=>e.ship.hull<62);
+  flyTo(e,zone.x+zone.radius+300,zone.y,{arrive:60,hullFloor:40});
+}
+export function stageCoverMeridian(seed){
+  const meta=freshMeta();
+  for(let prior=0;prior<3;prior++)playCasual(startExpedition(seed,meta),{targetSystems:STAR_SYSTEM_COUNT,bankThreshold:240000});
+  const e=startExpedition(seed,meta),c=e.counters,s=e.ship;
+  const FINALE=58,ROUTE_TARGET=32; // Willow Cradle held for the risky finale survey; Calder Cradle left as the plotted last system.
+  const hold=new Set([FINALE,ROUTE_TARGET]);
+  const avoid=new Set();
+  let guard=0;
+  while(c.charted<57&&guard<280&&!e.endState){
+    guard++;
+    if(e.unbanked>400000)dockNow(e);
+    if(s.starlight<900)refuelNow(e);
+    if(s.hull<65)dockNow(e);
+    const target=nearestSystem(e.chart,s.x,s.y,sys=>!sys.charted&&!hold.has(sys.id)&&!avoid.has(sys.id));
+    if(!target){if(avoid.size){avoid.clear();continue;}break;}
+    if(!revealAndSurvey(e,target,true)){avoid.add(target.id);dockNow(e);}
+  }
+  dockNow(e);
+  const zonesByDist=()=>e.hazards.filter(z=>!z.weathered).sort((a,b)=>D(a,s)-D(b,s));
+  for(const zone of zonesByDist().filter(z=>hazardKindById(z.kindId).hullRate<=0)){if(e.endState)break;weatherZoneSafely(e,zone);}
+  let damagingWeathered=0;
+  for(const zone of zonesByDist().filter(z=>hazardKindById(z.kindId).hullRate>0)){
+    if(e.endState||damagingWeathered>=3)break;
+    if(s.hull<85)dockNow(e);
+    weatherZoneSafely(e,zone);damagingWeathered++;
+  }
+  if(s.hull<70)dockNow(e);
+  guard=0;
+  while(e.sol<88&&guard<220&&!e.endState){
+    guard++;
+    scanNow(e);
+    for(let i=0;i<25;i++)autopilotStep(e,{});
+    if(guard%4===0){const left=SYS(e).filter(sys=>!sys.charted&&!hold.has(sys.id));if(left.length)plotCourseTo(e,left[guard%left.length].id);}
+    if(s.starlight<600||s.hull<65)dockNow(e);
+  }
+  dockNow(e);
+  const estimate=sys=>discoveryValue({system:sys,relicId:sys.relicId,setCompleted:sys.relicId!==null&&ownedInSet(e.owned,relicById(sys.relicId).setId)===7,firstInSector:false,bonusValue:0})*(sys.sector+1);
+  guard=0;
+  while(c.charted<70&&guard<16&&!e.endState){
+    guard++;
+    let cands=SYS(e).filter(sys=>!sys.charted&&!hold.has(sys.id)).sort((a,b)=>estimate(b)-estimate(a));
+    if(!cands.length)break;
+    if(e.unbanked===0){const obs=cands.find(sys=>sys.siteId==='observatory');if(obs)cands=[obs,...cands.filter(sys=>sys!==obs)];}
+    else cands=cands.filter(sys=>sys.siteId!=='observatory');
+    if(!cands.length)break;
+    if(s.starlight<350){const cache=cands.find(sys=>sys.siteId==='cache');if(cache)cands=[cache,...cands.filter(sys=>sys!==cache)];}
+    revealAndSurvey(e,cands[0],true);
+  }
+  guard=0;
+  while(s.starlight>300&&e.sol<112&&guard<40&&!e.endState){
+    guard++;
+    const w=hazardWarningFor(e);
+    if(w&&w.inside){
+      const ox=s.x-w.zone.x,oy=s.y-w.zone.y,olen=Math.hypot(ox,oy)||1;
+      flyTo(e,w.zone.x+(ox/olen)*(w.zone.radius+320),w.zone.y+(oy/olen)*(w.zone.radius+320),{arrive:40});
+    }
+    scanNow(e);
+    for(let i=0;i<25;i++)autopilotStep(e,{});
+  }
+  const finale=SYS(e)[FINALE];
+  let zone=null,bestDist=Infinity;
+  for(const cand of e.hazards){const dist=D(cand,finale);if(dist<bestDist){bestDist=dist;zone=cand;}}
+  const ring=78,want=zone.radius+20;
+  const cosT=Math.max(-1,Math.min(1,(bestDist*bestDist+ring*ring-want*want)/(2*bestDist*ring)));
+  const baseAng=Math.atan2(zone.y-finale.y,zone.x-finale.x),off=Math.acos(cosT);
+  const density=(cx,cy)=>SYS(e).filter(sys=>Math.abs(sys.x-cx)<=476&&Math.abs(sys.y-cy)<=244).length;
+  const pA={x:finale.x+Math.cos(baseAng+off)*ring,y:finale.y+Math.sin(baseAng+off)*ring};
+  const pB={x:finale.x+Math.cos(baseAng-off)*ring,y:finale.y+Math.sin(baseAng-off)*ring};
+  const rp=density(pA.x,pA.y)>=density(pB.x,pB.y)?pA:pB;
+  if(!finale.revealed){flyTo(e,finale.x,finale.y,{arrive:300});scanNow(e);}
+  flyTo(e,rp.x,rp.y,{arrive:20});
+  guard=0;
+  if(s.hull>=50){while(!finale.charted&&guard<900&&!e.endState){guard++;autopilotStep(e,{surveyHeld:true,flyTarget:rp,arrive:8});if(s.hull<45)break;}}
+  if(!finale.charted&&!e.endState)surveyNow(e,finale);
+  flyTo(e,finale.x+330,finale.y+20,{arrive:30});
+  const rt=SYS(e)[ROUTE_TARGET];
+  plotCourse(e,rt.x,rt.y);e.routeCmp=compareRoutes(e,ROUTE_TARGET);
+  autopilotStep(e,{scan:true});
+  advanceScanTo(e,0.6);
+  const dx=rt.x-s.x,dy=rt.y-s.y,len=Math.hypot(dx,dy)||1;
+  for(let i=0;i<10;i++)tickExpedition(e,1/30,{thrustX:dx/len,thrustY:dy/len,boost:false});
   setScreen(e,'chart');
   return e;
 }
