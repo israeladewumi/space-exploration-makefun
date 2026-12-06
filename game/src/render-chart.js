@@ -200,10 +200,23 @@ export function drawStarChart(ctx,e,r){
     if(labelled.has(sys.id))planetLabels.push({sys,point,radius,kind});
   }
   // Labels draw last so neighbouring discs never cover them.
+  // Parchment halo keeps labels legible over discs.
   for(const{sys,point,radius,kind}of planetLabels){
     ctx.strokeStyle=INK_SOFT;ctx.lineWidth=1.4;
     path(ctx,[[point.x+radius*0.7,point.y-radius*0.7],[point.x+radius+16,point.y-radius-8]],false);ctx.stroke();
+    ctx.font=fontFor(20,1,1);
+    ctx.textAlign='left';
+    ctx.strokeStyle='rgba(244,234,210,0.92)';
+    ctx.lineJoin='round';
+    ctx.lineWidth=5;
+    ctx.strokeText(sys.name,point.x+radius+18,point.y-radius-10);
     text(ctx,sys.name,point.x+radius+18,point.y-radius-10,fontFor(20,1,1),INK,'left');
+    ctx.font=fontFor(16,0,1);
+    ctx.textAlign='left';
+    ctx.strokeStyle='rgba(244,234,210,0.92)';
+    ctx.lineJoin='round';
+    ctx.lineWidth=4;
+    ctx.strokeText(kind.label,point.x+radius+18,point.y-radius+10);
     text(ctx,kind.label,point.x+radius+18,point.y-radius+10,fontFor(16,0,1),INK_SOFT,'left');
   }
   const left=e.chart.systems.filter(sys=>!sys.charted&&sys.revealed);
