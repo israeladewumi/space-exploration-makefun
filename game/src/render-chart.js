@@ -142,12 +142,19 @@ function clipRegion(ctx,r){ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();
 function drawSectorGround(ctx,e,camera,r){
   ctx.save();clipRegion(ctx,r);
   ctx.fillStyle=PARCHMENT;ctx.fillRect(r.x,r.y,r.w,r.h);
+  const sectorLabelRects=[];
   for(const sector of e.chart.sectors){
     const tl=worldToScreen(camera,sector.rect.x0,sector.rect.y0),br=worldToScreen(camera,sector.rect.x1,sector.rect.y1);
     if(br.x<r.x||tl.x>r.x+r.w||br.y<r.y||tl.y>r.y+r.h)continue;
     ctx.fillStyle=sector.index%2===0?'rgba(201,151,63,0.05)':'rgba(90,74,56,0.05)';ctx.fillRect(tl.x,tl.y,br.x-tl.x,br.y-tl.y);
     ctx.strokeStyle='rgba(90,74,56,0.45)';ctx.lineWidth=1.6;ctx.setLineDash([3,6]);ctx.strokeRect(tl.x,tl.y,br.x-tl.x,br.y-tl.y);ctx.setLineDash([]);
-    text(ctx,sector.name.toUpperCase(),Math.max(r.x+10,tl.x+12),Math.max(r.y+24,tl.y+24),fontFor(19,1,1),'rgba(90,74,56,0.75)','left');
+    const label=sector.name.toUpperCase(),lx=Math.max(r.x+10,tl.x+12),ly=Math.max(r.y+24,tl.y+24);
+    const rect={x:lx,y:ly-19,w:label.length*11,h:22};
+    const overlaps=sectorLabelRects.some(other=>rect.x<other.x+other.w&&rect.x+rect.w>other.x&&rect.y<other.y+other.h&&rect.y+rect.h>other.y);
+    if(!overlaps){
+      sectorLabelRects.push(rect);
+      text(ctx,label,lx,ly,fontFor(19,1,1),'rgba(90,74,56,0.75)','left');
+    }
   }
   ctx.strokeStyle='rgba(90,74,56,0.35)';ctx.lineWidth=1.3;
   const drawn=new Set();
@@ -180,6 +187,7 @@ export function drawStarChart(ctx,e,r){
   drawCourseLine(ctx,e,camera);
   if(e.scan&&e.scan.active){const centre=W(e.scan.cx,e.scan.cy);drawScanRing(ctx,centre.x,centre.y,scanRingRadiusAt(e.scan),e.scan.t);}
   const labelled=new Set(e.chart.systems.filter(sys=>sys.revealed).sort((a,b)=>D(a,e.ship)-D(b,e.ship)).slice(0,4).map(sys=>sys.id));
+  const planetLabels=[];
   for(const sys of e.chart.systems){
     const point=W(sys.x,sys.y);
     if(point.x<r.x-90||point.x>r.x+r.w+90||point.y<r.y-90||point.y>r.y+r.h+90)continue;
@@ -189,12 +197,14 @@ export function drawStarChart(ctx,e,r){
     if(sys.siteId)drawSiteMarker(ctx,point.x+radius*0.82,point.y-radius*0.82,sys.siteId,1);
     if(sys.relicId!==null&&!sys.relicTaken){ctx.save();ctx.translate(point.x,point.y-radius-13);ctx.rotate(Math.PI/4);ctx.fillStyle=BRASS_LIGHT;ctx.fillRect(-5,-5,10,10);ctx.strokeStyle=INK;ctx.lineWidth=1.6;ctx.strokeRect(-5,-5,10,10);ctx.restore();}
     if(e.scan&&e.scan.active&&e.scan.pinged.includes(sys.id))ring(ctx,point.x,point.y,radius*(1+0.12*Math.sin(e.time*9))+7,BRASS,2.2);
-    if(labelled.has(sys.id)){
-      ctx.strokeStyle=INK_SOFT;ctx.lineWidth=1.4;
-      path(ctx,[[point.x+radius*0.7,point.y-radius*0.7],[point.x+radius+16,point.y-radius-8]],false);ctx.stroke();
-      text(ctx,sys.name,point.x+radius+18,point.y-radius-10,fontFor(20,1,1),INK,'left');
-      text(ctx,kind.label,point.x+radius+18,point.y-radius+10,fontFor(16,0,1),INK_SOFT,'left');
-    }
+    if(labelled.has(sys.id))planetLabels.push({sys,point,radius,kind});
+  }
+  // Labels draw last so neighbouring discs never cover them.
+  for(const{sys,point,radius,kind}of planetLabels){
+    ctx.strokeStyle=INK_SOFT;ctx.lineWidth=1.4;
+    path(ctx,[[point.x+radius*0.7,point.y-radius*0.7],[point.x+radius+16,point.y-radius-8]],false);ctx.stroke();
+    text(ctx,sys.name,point.x+radius+18,point.y-radius-10,fontFor(20,1,1),INK,'left');
+    text(ctx,kind.label,point.x+radius+18,point.y-radius+10,fontFor(16,0,1),INK_SOFT,'left');
   }
   const left=e.chart.systems.filter(sys=>!sys.charted&&sys.revealed);
   if(left.length>0&&left.length<=4&&e.counters.charted>=60){
