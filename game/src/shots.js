@@ -256,7 +256,7 @@ export function stageCoverMeridian(seed){
   const meta=freshMeta();
   for(let prior=0;prior<3;prior++)playCasual(startExpedition(seed,meta),{targetSystems:STAR_SYSTEM_COUNT,bankThreshold:240000});
   const e=startExpedition(seed,meta),c=e.counters,s=e.ship;
-  const FINALE=58,ROUTE_TARGET=32; // Willow Cradle held for the risky finale survey; Calder Cradle left as the plotted last system.
+  const FINALE=58,ROUTE_TARGET=32; // Willow Cradle held for the risky finale survey; Calder Cradle held uncharted as the last system, used only as the cover thrust heading — no route panel on the cover.
   const hold=new Set([FINALE,ROUTE_TARGET]);
   const avoid=new Set();
   let guard=0;
@@ -323,16 +323,20 @@ export function stageCoverMeridian(seed){
   const rp=density(pA.x,pA.y)>=density(pB.x,pB.y)?pA:pB;
   if(!finale.revealed){flyTo(e,finale.x,finale.y,{arrive:300});scanNow(e);}
   flyTo(e,rp.x,rp.y,{arrive:20});
+  // Plot to the finale so surveying the plotted target clears the course and route panels on arrival.
+  plotCourseTo(e,FINALE);
   guard=0;
   if(s.hull>=50){while(!finale.charted&&guard<900&&!e.endState){guard++;autopilotStep(e,{surveyHeld:true,flyTarget:rp,arrive:8});if(s.hull<45)break;}}
   if(!finale.charted&&!e.endState)surveyNow(e,finale);
-  flyTo(e,finale.x+330,finale.y+20,{arrive:30});
-  const rt=SYS(e)[ROUTE_TARGET];
-  plotCourse(e,rt.x,rt.y);e.routeCmp=compareRoutes(e,ROUTE_TARGET);
+  // V1 scan framing at the meridian endgame: the ship holds west of Willow Cradle so labelled
+  // planets clear the scan chip (top-right) and the relic banner (bottom centre), with the scan
+  // ring as the one mechanic callout and thrust toward Calder Cradle, the last uncharted system.
+  flyTo(e,1480,1375,{arrive:24});
   autopilotStep(e,{scan:true});
-  advanceScanTo(e,0.6);
+  advanceScanTo(e,0.7);
+  const rt=SYS(e)[ROUTE_TARGET];
   const dx=rt.x-s.x,dy=rt.y-s.y,len=Math.hypot(dx,dy)||1;
-  for(let i=0;i<10;i++)tickExpedition(e,1/30,{thrustX:dx/len,thrustY:dy/len,boost:false});
+  for(let i=0;i<11;i++)tickExpedition(e,1/30,{thrustX:dx/len,thrustY:dy/len,boost:false});
   setScreen(e,'chart');
   return e;
 }

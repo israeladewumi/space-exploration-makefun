@@ -162,6 +162,9 @@ export function dockAtObservatory(e,sys,fromSurvey){
 }
 function applySurveyOutcome(e,outcome){
   const sys=outcome.system,c=e.counters;
+  // Arriving clears the plotted course and its route comparison.
+  if(e.course&&e.course.systemId===sys.id)e.course=null;
+  if(e.routeCmp&&e.routeCmp.targetSystemId===sys.id)e.routeCmp=null;
   let setCompleted=false,ri=null;
   if(outcome.relicId!==null){
     ri=relicById(outcome.relicId);
